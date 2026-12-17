@@ -11,6 +11,11 @@ export function mockTelemetry() {
     delete process.env.EXPO_PUBLIC_POSTHOG_REGION;
   });
   afterAll(() => request.mockRestore());
-  const events = () => request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
-  return { request, events };
+  const bodies = (path: string) => request.mock.calls
+    .filter(([url]) => String(url).endsWith(path))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  const events = () => bodies('/i/v0/e/');
+  const logs = () => bodies('/i/v1/logs').map(body =>
+    body.resourceLogs[0].scopeLogs[0].logRecords[0]);
+  return { request, events, logs };
 }

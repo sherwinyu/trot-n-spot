@@ -3,8 +3,9 @@
 Use **PostHog Cloud** for product funnels, operation latency and error tracking in
 one project. [Pricing](https://posthog.com/pricing) lists **1 million analytics
 events and 100,000 exceptions per month** free, with one project and one year
-of data retention. Without a card, usage stops at
-the free limits. For scale, 500 daily visits × 20 events × 30 days = 300,000
+of analytics retention. [Logs](https://posthog.com/docs/logs/pricing) include
+10 GB/month free with **14 days** of default retention. Without a card, usage
+stops at the free limits. For scale, 500 daily visits × 20 events × 30 days = 300,000
 events. No collector to run or second vendor to configure.
 
 ## Activation (off by default)
@@ -35,6 +36,23 @@ events. No collector to run or second vendor to configure.
 | What about offline writes? | Count `quest_creation_synced` and `quest_completion_synced` for successful replays. Never count `quest_creation_queued` or `quest_completion_queued` as successes. |
 | Are operations slow? | Plot p95 of `duration_ms` on direct quest and walk actions by platform and app version. This is client waiting time, not walk length. |
 | What broke? | In Error Tracking group `$exception` by operation and coarse error type. Investigate any `replay_create_quest` or `replay_complete_quest` failures first: a pending write was dropped. |
+
+## Investigating a failure
+
+In PostHog Logs filter service `trot-n-spot` by `operation` and platform.
+Use `visit_id` (the event's anonymous distinct ID) to correlate records with
+nearby events. Check `service.version` to isolate a release.
+
+- **ERROR**: a handled operation failed. `cause` distinguishes common database
+  failures like permission denial, conflicts and missing references, otherwise
+  a coarse JS error class. No backend messages or arbitrary error codes.
+- **WARN**: replay deferred on connectivity failure; the write stays queued.
+- **INFO**: replay synced. Look for a later success for the same operation;
+  this is not proof a specific write succeeded because no record IDs are sent.
+
+The same project settings gate [OTLP logs](https://posthog.com/docs/logs/installation/other)
+and analytics. These are explicit diagnostics, not a console or HTTP dump.
+An offline warning may itself be undeliverable.
 
 ## Boundaries
 

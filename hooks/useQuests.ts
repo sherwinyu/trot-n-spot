@@ -59,8 +59,8 @@ export function useQuests() {
     setFetchState('fetching');
     await hydrateFromCache();
 
-    function handleFailure(error: unknown) {
-      const offline = isNetworkError(error);
+    function handleFailure(error: unknown, message: unknown = error) {
+      const offline = isNetworkError(message);
       if (!offline) reportFailure('load_quests', error);
       setFetchState(offline ? 'offline' : 'error');
     }
@@ -96,7 +96,7 @@ export function useQuests() {
         cacheSet(`quests:${user.id}`, next);
         prefetchQuestPhotos(next);
       } else {
-        handleFailure(failure.message);
+        handleFailure(failure, failure.message);
       }
     } catch (err) {
       // Offline — keep whatever we have (cache or previous state).

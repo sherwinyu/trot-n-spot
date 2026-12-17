@@ -4,7 +4,25 @@ import { mockTelemetry } from '@/tests/telemetry';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'other-visit') }));
 
-const { request, events } = mockTelemetry();
+const { request, events, logs } = mockTelemetry();
+
+it('sends correlated OTLP diagnostics without the original error or credentials in the body', () => {
+  reportFailure('load_quests', { code: '42501', message: 'private@example.com', details: 'secret' });
+  expect(request).toHaveBeenCalledWith('https://us.i.posthog.com/i/v1/logs', expect.objectContaining({
+    headers: expect.objectContaining({ Authorization: 'Bearer phc_test' }),
+    referrerPolicy: 'no-referrer', credentials: 'omit',
+  }));
+  expect(logs()).toMatchObject([{
+    severityText: 'ERROR', severityNumber: 17,
+    body: { stringValue: 'load_quests failed' },
+    attributes: expect.arrayContaining([
+      { key: 'visit_id', value: { stringValue: events()[0].distinct_id } },
+      { key: 'cause', value: { stringValue: 'permission_denied' } },
+    ]),
+  }]);
+  expect(String(request.mock.calls.find(([url]) => String(url).endsWith('/logs'))?.[1]?.body))
+    .not.toMatch(/private|secret|phc_test/);
+});
 
 it('groups sanitized exceptions by operation, not message, within an anonymous visit', () => {
   resetVisit();

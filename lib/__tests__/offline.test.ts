@@ -70,7 +70,7 @@ describe('queue', () => {
 });
 
 describe('flushQueue', () => {
-  const { events } = mockTelemetry();
+  const { events, logs } = mockTelemetry();
 
   it('distinguishes replay, permanent drops and retryable failures without exposing payloads', async () => {
     await enqueue(createMutation('drop'));
@@ -87,6 +87,12 @@ describe('flushQueue', () => {
       { event: 'quest_completion_synced' },
     ]);
     expect(JSON.stringify(events())).not.toMatch(/sensitive|file:|user-a|38\.9|test quest/);
+    expect(logs()).toMatchObject([
+      { severityText: 'ERROR', body: { stringValue: 'replay_create_quest failed' } },
+      { severityText: 'INFO', body: { stringValue: 'replay_complete_quest synced' } },
+      { severityText: 'WARN', body: { stringValue: 'replay_create_quest deferred' } },
+    ]);
+    expect(JSON.stringify(logs())).not.toMatch(/sensitive|file:|user-a|38\.9|test quest/);
     expect(await getQueue()).toMatchObject([{ id: 'retry' }]);
   });
 
