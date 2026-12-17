@@ -9,7 +9,7 @@ import { useNotifications } from '@/providers/NotificationProvider';
 import { supabase } from '@/lib/supabase';
 import { notify, confirm } from '@/lib/notify';
 import { PackWithMembers } from '@/types/database';
-import { reportFailure, track } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 function PackCard({ pack, onChanged }: { pack: PackWithMembers; onChanged: () => Promise<void> }) {
   const { user } = useAuth();
@@ -76,6 +76,7 @@ export default function PacksScreen() {
       return;
     }
     setCreating(true);
+    const { reportFailure, track } = currentVisit();
     try {
       const { data, error } = await supabase.rpc('create_pack', { p_name: name.trim() });
       if (error) {
@@ -107,6 +108,7 @@ export default function PacksScreen() {
       return;
     }
     setJoining(true);
+    const { reportFailure, track } = currentVisit();
     try {
       const { data, error } = await supabase.rpc('join_pack', {
         p_code: code.trim().toUpperCase(),

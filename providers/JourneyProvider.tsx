@@ -4,7 +4,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Journey } from '@/types/database';
 import { endWalk, fetchActiveJourney, fetchRecentJourneys, startWalk, WalkStartOffset } from '@/lib/journeys';
 import { setWalkReminderAccount, syncWalkReminders } from '@/lib/walkReminders';
-import { reportFailure, track } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 type JourneyContextType = {
   activeJourney: Journey | null;
@@ -95,6 +95,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     operation.current = true;
     version.current++;
     setIsBusy(true);
+    const { reportFailure, track } = currentVisit();
     const startedAt = Date.now();
     try {
       const journey = kind === 'start' ? await startWalk(userId, minutesAgo)

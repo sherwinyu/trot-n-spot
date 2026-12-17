@@ -5,7 +5,7 @@ import { syncCompleteQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
 import * as Crypto from 'expo-crypto';
 import { promotePhotoComment } from '@/lib/questPhotoComments';
-import { reportFailure, track } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 export function useCompleteQuest() {
   const { user } = useAuth();
@@ -34,6 +34,7 @@ export function useCompleteQuest() {
     setLoading(true);
     setError(null);
 
+    const { reportFailure, track } = currentVisit();
     const startedAt = Date.now();
     try {
       const payload = {
@@ -70,6 +71,7 @@ export function useCompleteQuest() {
     if (!user) return null;
     setLoading(true);
     setError(null);
+    const { reportFailure, track } = currentVisit();
     const startedAt = Date.now();
     try {
       await promotePhotoComment(questId, commentId, journeyId);

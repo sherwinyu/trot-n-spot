@@ -12,9 +12,20 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => 'generated-id' }));
 import { act, renderHook } from '@testing-library/react-native';
 import { useCompleteQuest } from '../useCompleteQuest';
 import { mockTelemetry } from '@/tests/telemetry';
+import { resetVisit } from '@/lib/telemetry';
 
 beforeEach(() => jest.resetAllMocks());
 const { request, events } = mockTelemetry();
+
+it('does not attribute an in-flight quest to the next visit', async () => {
+  mockSync.mockImplementationOnce(async () => resetVisit());
+  const { result } = renderHook(() => useCompleteQuest());
+  await act(async () => {
+    expect(await result.current.completeQuest({ questId: 'q1', photoUri: 'file://photo' }))
+      .toEqual({ queued: false });
+  });
+  expect(request).not.toHaveBeenCalled();
+});
 
 it('records a completed quest without its contents even when telemetry is down', async () => {
   request.mockRejectedValue(new Error('Failed to fetch'));

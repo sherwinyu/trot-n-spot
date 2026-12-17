@@ -7,7 +7,7 @@ import { syncCreateQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
 import { Quest } from '@/types/database';
 import { getPhotoVariantPaths } from '@/lib/photoVariants';
-import { reportFailure, track } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 export function useCreateQuest() {
   const { user, packs } = useAuth();
@@ -46,6 +46,7 @@ export function useCreateQuest() {
     setLoading(true);
     setError(null);
 
+    const { reportFailure, track } = currentVisit();
     const startedAt = Date.now();
     try {
       const questId = Crypto.randomUUID();

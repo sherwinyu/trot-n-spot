@@ -2,10 +2,23 @@ import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
-let visitId: string | undefined;
+let visit: { id?: string } = {};
 
 export function resetVisit() {
-  visitId = undefined;
+  visit = {};
+}
+
+// Bind asynchronous work before its first await, even before the first event.
+export function currentVisit() {
+  const owner = visit;
+  return {
+    track: (event: ProductEvent, startedAt?: number) => {
+      if (owner === visit) track(event, startedAt);
+    },
+    reportFailure: (operation: Operation, error: unknown) => {
+      if (owner === visit) reportFailure(operation, error);
+    },
+  };
 }
 
 // Only this module constructs properties. Never forward an app object, URL or message.
@@ -14,7 +27,7 @@ async function capture(event: string, properties: Record<string, unknown>) {
   const region = process.env.EXPO_PUBLIC_POSTHOG_REGION;
   if (!token?.startsWith('phc_') || (region !== 'us' && region !== 'eu')) return;
 
-  visitId ??= randomUUID();
+  visit.id ??= randomUUID();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
@@ -26,7 +39,7 @@ async function capture(event: string, properties: Record<string, unknown>) {
       signal: controller.signal,
       body: JSON.stringify({
         api_key: token,
-        distinct_id: visitId,
+        distinct_id: visit.id,
         event,
         timestamp: new Date().toISOString(),
         properties: {

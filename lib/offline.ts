@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { reportFailure, track } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 // Minimal offline support: quest mutations that fail due to lack of
 // connectivity are queued here (with their local photo URI and the
@@ -85,6 +85,7 @@ export type FlushHandlers = {
 // (probably still offline); the rest stay queued for the next flush.
 // Returns how many mutations were successfully synced.
 export async function flushQueue(handlers: FlushHandlers, userId?: string): Promise<number> {
+  const { reportFailure, track } = currentVisit();
   const queue = await getQueue(userId);
   let synced = 0;
 

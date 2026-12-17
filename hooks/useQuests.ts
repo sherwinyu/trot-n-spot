@@ -6,7 +6,7 @@ import { prefetchQuestPhotos } from '@/lib/prefetch';
 import { applyPendingMutations, partitionQuests, QuestLists, EMPTY_QUEST_LISTS } from '@/lib/questFeed';
 import { useSync } from '@/providers/SyncProvider';
 import { Quest, QUEST_COLUMNS_NO_LOCATION } from '@/types/database';
-import { reportFailure } from '@/lib/telemetry';
+import { currentVisit } from '@/lib/telemetry';
 
 export { QUEST_COLUMNS_NO_LOCATION };
 export type { QuestLists };
@@ -55,6 +55,7 @@ export function useQuests() {
       return;
     }
     setLoading(true);
+    const { reportFailure } = currentVisit();
     setFetchState('fetching');
     await hydrateFromCache();
 
