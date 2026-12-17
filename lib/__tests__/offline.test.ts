@@ -147,6 +147,11 @@ describe('flushQueue', () => {
 });
 
 describe('isNetworkError', () => {
+  it('recognizes connectivity messages on plain PostgREST errors', () => {
+    expect(isNetworkError({ message: 'TypeError: Failed to fetch', code: '' })).toBe(true);
+    expect(isNetworkError({ message: 'permission denied', code: '42501' })).toBe(false);
+  });
+
   it.each([
     'Network request failed',
     'Failed to fetch',

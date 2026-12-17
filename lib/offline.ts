@@ -120,7 +120,7 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
 // Supabase-js surfaces connectivity failures as fetch TypeErrors with
 // these messages (RN: "Network request failed", web: "Failed to fetch").
 export function isNetworkError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err);
   return /network request failed|failed to fetch|fetch failed|network error/i.test(message);
 }
 
