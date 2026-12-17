@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reportFailure, track } from '@/lib/telemetry';
 
 // Minimal offline support: quest mutations that fail due to lack of
 // connectivity are queued here (with their local photo URI and the
@@ -96,12 +97,14 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
       }
       await removeFromQueue(mutation);
       synced++;
+      track(mutation.type === 'create_quest' ? 'quest_creation_synced' : 'quest_completion_synced');
     } catch (err) {
       if (isNetworkError(err)) break; // still offline, try again later
       // Permanent failure (RLS rejection, bad data): drop it so the
       // queue doesn't wedge. The quest simply won't exist.
       console.warn('Dropping unsyncable mutation', mutation.type, mutation.id, err);
       await removeFromQueue(mutation);
+      reportFailure(mutation.type === 'create_quest' ? 'replay_create_quest' : 'replay_complete_quest', err);
     }
   }
 

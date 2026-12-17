@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mockTelemetry } from '@/tests/telemetry';
 import {
   enqueue,
   getQueue,
@@ -69,6 +70,26 @@ describe('queue', () => {
 });
 
 describe('flushQueue', () => {
+  const { events } = mockTelemetry();
+
+  it('distinguishes replay, permanent drops and retryable failures without exposing payloads', async () => {
+    await enqueue(createMutation('drop'));
+    await enqueue(completeMutation('synced'));
+    await enqueue(createMutation('retry'));
+    await flushQueue({
+      create_quest: async ({ questId }) => {
+        throw new Error(questId === 'drop' ? 'sensitive rejection' : 'Network request failed');
+      },
+      complete_quest: async () => {},
+    });
+    expect(events()).toMatchObject([
+      { event: '$exception', properties: { operation: 'replay_create_quest' } },
+      { event: 'quest_completion_synced' },
+    ]);
+    expect(JSON.stringify(events())).not.toMatch(/sensitive|file:|user-a|38\.9|test quest/);
+    expect(await getQueue()).toMatchObject([{ id: 'retry' }]);
+  });
+
   it('replays mutations in order and clears them on success', async () => {
     await enqueue(createMutation('q1'));
     await enqueue(completeMutation('q2'));
