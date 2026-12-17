@@ -7,6 +7,7 @@ import { syncCreateQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
 import { Quest } from '@/types/database';
 import { getPhotoVariantPaths } from '@/lib/photoVariants';
+import { currentVisit } from '@/lib/telemetry';
 
 export function useCreateQuest() {
   const { user, packs } = useAuth();
@@ -45,6 +46,8 @@ export function useCreateQuest() {
     setLoading(true);
     setError(null);
 
+    const { reportFailure, track } = currentVisit();
+    const startedAt = Date.now();
     try {
       const questId = Crypto.randomUUID();
       const createdAt = new Date().toISOString();
@@ -93,14 +96,17 @@ export function useCreateQuest() {
 
       try {
         await syncCreateQuest(payload);
+        track('quest_created', startedAt);
         return { quest, queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'create_quest', payload });
         await refreshPendingCount();
+        track('quest_creation_queued', startedAt);
         return { quest, queued: true };
       }
     } catch (err: any) {
+      reportFailure('create_quest', err);
       setError(err.message ?? 'Failed to create quest');
       return null;
     } finally {

@@ -1,4 +1,6 @@
 import 'react-native-gesture-handler/jestSetup';
+// Never send test traffic to a configured project.
+delete process.env.EXPO_PUBLIC_POSTHOG_TOKEN;
 // In-memory AsyncStorage mock (the package stopped shipping one in v3).
 jest.mock('@react-native-async-storage/async-storage', () => {
   let store = {};

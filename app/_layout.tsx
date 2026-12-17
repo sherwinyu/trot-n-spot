@@ -1,6 +1,6 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Slot, useRouter, useSegments } from 'expo-router';
+import { ErrorBoundary as RouterErrorBoundary, ErrorBoundaryProps, Slot, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,8 +13,12 @@ import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { SyncProvider } from '@/providers/SyncProvider';
 import { NotificationProvider } from '@/providers/NotificationProvider';
 import { JourneyProvider } from '@/providers/JourneyProvider';
+import { reportFailure, track, trackScreen } from '@/lib/telemetry';
 
-export { ErrorBoundary } from 'expo-router';
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => reportFailure('render', props.error), [props.error]);
+  return <RouterErrorBoundary {...props} />;
+}
 
 // expo-router's initial deep-link resolver can call setState on a component
 // that unmounted during the first navigation, emitting a benign dev-only
@@ -41,17 +45,19 @@ function AuthGate() {
     if ((firstSegment as string) === 'auth' && secondSegment === 'callback') return;
 
     if (!session) {
-      if (!inAuthGroup) router.replace('/(auth)/login');
+      if (!inAuthGroup) return router.replace('/(auth)/login');
     } else if (!packsReady) {
       // Hold position until the packs fetch answers — routing on the
       // empty initial state would flash the onboarding screen.
+      return;
     } else if (packs.length === 0) {
-      if (secondSegment !== 'packs') router.replace('/(auth)/packs');
+      if (secondSegment !== 'packs') return router.replace('/(auth)/packs');
     } else {
       // The packs screen stays reachable (create/join/manage) even
       // once you have packs; everything else in (auth) bounces home.
-      if (inAuthGroup && secondSegment !== 'packs') router.replace('/(tabs)');
+      if (inAuthGroup && secondSegment !== 'packs') return router.replace('/(tabs)');
     }
+    trackScreen(segments.join('/'));
   }, [session, loading, packs, packsReady, segments]);
 
   return <Slot />;
@@ -62,6 +68,8 @@ export default function RootLayout() {
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
   const colorScheme = useColorScheme();
+
+  useEffect(() => track('app_opened'), []);
 
   useEffect(() => {
     if (error) throw error;

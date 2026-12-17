@@ -11,8 +11,37 @@ jest.mock('@/lib/offline', () => ({ ...jest.requireActual('@/lib/offline'), enqu
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'generated-id' }));
 import { act, renderHook } from '@testing-library/react-native';
 import { useCompleteQuest } from '../useCompleteQuest';
+import { mockTelemetry } from '@/tests/telemetry';
+import { resetVisit } from '@/lib/telemetry';
 
 beforeEach(() => jest.resetAllMocks());
+const { request, events } = mockTelemetry();
+
+it('does not attribute an in-flight quest to the next visit', async () => {
+  mockSync.mockImplementationOnce(async () => resetVisit());
+  const { result } = renderHook(() => useCompleteQuest());
+  await act(async () => {
+    expect(await result.current.completeQuest({ questId: 'q1', photoUri: 'file://photo' }))
+      .toEqual({ queued: false });
+  });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('records a completed quest without its contents even when telemetry is down', async () => {
+  request.mockRejectedValue(new Error('Failed to fetch'));
+  const { result } = renderHook(() => useCompleteQuest());
+  await act(async () => {
+    expect(await result.current.completeQuest({
+      questId: 'private-id', photoUri: 'file://private', body: 'private caption',
+    })).toEqual({ queued: false });
+  });
+  const [payload] = events();
+  expect(payload).toMatchObject({
+    event: 'quest_completed', properties: { duration_ms: expect.any(Number) },
+  });
+  expect(JSON.stringify(payload)).not.toContain('private');
+  expect(mockEnqueue).not.toHaveBeenCalled();
+});
 
 it('queues new completion photos with their caption and stable comment id', async () => {
   mockSync.mockRejectedValue(new Error('Network request failed'));
@@ -24,6 +53,7 @@ it('queues new completion photos with their caption and stable comment id', asyn
   expect(outcome).toEqual({ queued: true });
   expect(mockEnqueue).toHaveBeenCalledWith({ id: 'q1', type: 'complete_quest', payload: expect.objectContaining({ commentId: 'draft', body: 'Found it', userId: 'me' }) });
   expect(mockRefresh).toHaveBeenCalled();
+  expect(events()).toMatchObject([{ event: 'quest_completion_queued' }]);
 });
 
 it('does not claim an offline promotion has completed or queue another photo upload', async () => {
@@ -34,4 +64,14 @@ it('does not claim an offline promotion has completed or queue another photo upl
   expect(outcome).toBeNull();
   expect(result.current.error).toMatch(/reconnect/);
   expect(mockEnqueue).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('reports a rejected completion without copying the backend message', async () => {
+  mockPromote.mockRejectedValue(new Error('private rejection'));
+  const { result } = renderHook(() => useCompleteQuest());
+  await act(async () => { await result.current.completeFromComment('q1', 'c1'); });
+  expect(result.current.error).toBe('private rejection');
+  expect(events()).toMatchObject([{ event: '$exception', properties: { operation: 'complete_quest' } }]);
+  expect(JSON.stringify(events())).not.toContain('private');
 });

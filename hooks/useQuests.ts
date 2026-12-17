@@ -6,6 +6,7 @@ import { prefetchQuestPhotos } from '@/lib/prefetch';
 import { applyPendingMutations, partitionQuests, QuestLists, EMPTY_QUEST_LISTS } from '@/lib/questFeed';
 import { useSync } from '@/providers/SyncProvider';
 import { Quest, QUEST_COLUMNS_NO_LOCATION } from '@/types/database';
+import { currentVisit } from '@/lib/telemetry';
 
 export { QUEST_COLUMNS_NO_LOCATION };
 export type { QuestLists };
@@ -54,8 +55,15 @@ export function useQuests() {
       return;
     }
     setLoading(true);
+    const { reportFailure } = currentVisit();
     setFetchState('fetching');
     await hydrateFromCache();
+
+    function handleFailure(error: unknown) {
+      const offline = isNetworkError(error);
+      if (!offline) reportFailure('load_quests', error);
+      setFetchState(offline ? 'offline' : 'error');
+    }
 
     try {
       const ids = packIds.split(',');
@@ -88,11 +96,11 @@ export function useQuests() {
         cacheSet(`quests:${user.id}`, next);
         prefetchQuestPhotos(next);
       } else {
-        setFetchState(isNetworkError(failure.message) ? 'offline' : 'error');
+        handleFailure(failure);
       }
     } catch (err) {
       // Offline — keep whatever we have (cache or previous state).
-      setFetchState(isNetworkError(err) ? 'offline' : 'error');
+      handleFailure(err);
     } finally {
       setLoading(false);
     }

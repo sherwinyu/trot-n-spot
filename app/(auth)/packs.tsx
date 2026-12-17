@@ -9,6 +9,7 @@ import { useNotifications } from '@/providers/NotificationProvider';
 import { supabase } from '@/lib/supabase';
 import { notify, confirm } from '@/lib/notify';
 import { PackWithMembers } from '@/types/database';
+import { currentVisit } from '@/lib/telemetry';
 
 function PackCard({ pack, onChanged }: { pack: PackWithMembers; onChanged: () => Promise<void> }) {
   const { user } = useAuth();
@@ -75,13 +76,18 @@ export default function PacksScreen() {
       return;
     }
     setCreating(true);
+    const { reportFailure, track } = currentVisit();
     try {
       const { data, error } = await supabase.rpc('create_pack', { p_name: name.trim() });
-      if (error) throw error;
+      if (error) {
+        reportFailure('create_pack', error);
+        throw error;
+      }
       if (data?.error) {
         notify('Error', data.error);
         return;
       }
+      track('pack_created');
       notify(
         'Pack created!',
         `Share invite code ${data.invite_code} to bring others in.`,
@@ -102,15 +108,20 @@ export default function PacksScreen() {
       return;
     }
     setJoining(true);
+    const { reportFailure, track } = currentVisit();
     try {
       const { data, error } = await supabase.rpc('join_pack', {
         p_code: code.trim().toUpperCase(),
       });
-      if (error) throw error;
+      if (error) {
+        reportFailure('join_pack', error);
+        throw error;
+      }
       if (data?.error) {
         notify('Error', data.error);
         return;
       }
+      track('pack_joined');
       notify('Joined!', `Welcome to ${data.pack_name}`, hasPacks ? undefined : maybeAskForPush);
       setCode('');
       await refreshProfile();

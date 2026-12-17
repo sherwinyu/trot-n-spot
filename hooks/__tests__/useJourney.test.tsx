@@ -2,6 +2,9 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { JourneyProvider, useJourney } from '@/providers/JourneyProvider';
 import { AppState } from 'react-native';
+import { mockTelemetry } from '@/tests/telemetry';
+
+const { events } = mockTelemetry();
 
 const mockAuth: { user: { id: string } | null; loading: boolean } = { user: { id: 'me' }, loading: false };
 const mockFetch = jest.fn();
@@ -44,6 +47,7 @@ it('shares a backdated start and end between all consumers', async () => {
   expect(result.current.profile.journeyDuration).toBeGreaterThanOrEqual(1200);
   await act(async () => { await result.current.profile.endJourney(); });
   expect(result.current.create.activeJourney).toBeNull();
+  expect(events()).toMatchObject([{ event: 'walk_started' }, { event: 'walk_ended' }]);
 });
 
 it('serializes a notification start and a concurrent manual start', async () => {
@@ -58,6 +62,7 @@ it('serializes a notification start and a concurrent manual start', async () => 
     await first;
   });
   expect(mockStart).toHaveBeenCalledTimes(1);
+  expect(events()).toMatchObject([{ event: 'walk_started' }]);
 });
 
 it('keeps an active walk visible when ending fails', async () => {
@@ -68,6 +73,7 @@ it('keeps an active walk visible when ending fails', async () => {
   await act(async () => { await expect(result.current.endJourney()).rejects.toThrow('offline'); });
   expect(result.current.activeJourney).toEqual(active);
   expect(result.current.isBusy).toBe(false);
+  expect(events()).toMatchObject([{ event: '$exception', properties: { operation: 'end_walk' } }]);
 });
 
 it('does not claim a walk failed just because notification cancellation failed', async () => {

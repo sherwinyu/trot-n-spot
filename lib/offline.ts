@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { currentVisit } from '@/lib/telemetry';
 
 // Minimal offline support: quest mutations that fail due to lack of
 // connectivity are queued here (with their local photo URI and the
@@ -84,10 +85,12 @@ export type FlushHandlers = {
 // (probably still offline); the rest stay queued for the next flush.
 // Returns how many mutations were successfully synced.
 export async function flushQueue(handlers: FlushHandlers, userId?: string): Promise<number> {
+  const { logReplay, reportFailure, track } = currentVisit();
   const queue = await getQueue(userId);
   let synced = 0;
 
   for (const mutation of queue) {
+    const operation = mutation.type === 'create_quest' ? 'replay_create_quest' : 'replay_complete_quest';
     try {
       if (mutation.type === 'create_quest') {
         await handlers.create_quest(mutation.payload);
@@ -96,12 +99,18 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
       }
       await removeFromQueue(mutation);
       synced++;
+      logReplay(operation, 'synced');
+      track(mutation.type === 'create_quest' ? 'quest_creation_synced' : 'quest_completion_synced');
     } catch (err) {
-      if (isNetworkError(err)) break; // still offline, try again later
+      if (isNetworkError(err)) {
+        logReplay(operation, 'deferred');
+        break;
+      }
       // Permanent failure (RLS rejection, bad data): drop it so the
       // queue doesn't wedge. The quest simply won't exist.
-      console.warn('Dropping unsyncable mutation', mutation.type, mutation.id, err);
+      console.warn('Dropping unsyncable mutation', mutation.type);
       await removeFromQueue(mutation);
+      reportFailure(operation, err);
     }
   }
 
@@ -111,7 +120,7 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
 // Supabase-js surfaces connectivity failures as fetch TypeErrors with
 // these messages (RN: "Network request failed", web: "Failed to fetch").
 export function isNetworkError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err);
   return /network request failed|failed to fetch|fetch failed|network error/i.test(message);
 }
 

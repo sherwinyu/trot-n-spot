@@ -5,6 +5,7 @@ import { syncCompleteQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
 import * as Crypto from 'expo-crypto';
 import { promotePhotoComment } from '@/lib/questPhotoComments';
+import { currentVisit } from '@/lib/telemetry';
 
 export function useCompleteQuest() {
   const { user } = useAuth();
@@ -33,6 +34,8 @@ export function useCompleteQuest() {
     setLoading(true);
     setError(null);
 
+    const { reportFailure, track } = currentVisit();
+    const startedAt = Date.now();
     try {
       const payload = {
         questId,
@@ -46,14 +49,17 @@ export function useCompleteQuest() {
 
       try {
         await syncCompleteQuest(payload);
+        track('quest_completed', startedAt);
         return { queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'complete_quest', payload });
         await refreshPendingCount();
+        track('quest_completion_queued', startedAt);
         return { queued: true };
       }
     } catch (err: any) {
+      reportFailure('complete_quest', err);
       setError(err.message ?? 'Failed to complete quest');
       return null;
     } finally {
@@ -65,11 +71,16 @@ export function useCompleteQuest() {
     if (!user) return null;
     setLoading(true);
     setError(null);
+    const { reportFailure, track } = currentVisit();
+    const startedAt = Date.now();
     try {
       await promotePhotoComment(questId, commentId, journeyId);
+      track('quest_completed', startedAt);
       return { queued: false };
     } catch (err: any) {
-      setError(isNetworkError(err) ? "You're offline — reconnect to complete with this photo." : err.message ?? 'Could not complete quest');
+      const offline = isNetworkError(err);
+      if (!offline) reportFailure('complete_quest', err);
+      setError(offline ? "You're offline — reconnect to complete with this photo." : err.message ?? 'Could not complete quest');
       return null;
     } finally {
       setLoading(false);
