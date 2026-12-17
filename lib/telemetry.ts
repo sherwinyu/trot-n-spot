@@ -70,7 +70,7 @@ export function track(event: ProductEvent, startedAt?: number) {
 }
 
 type Operation = 'render' | 'create_quest' | 'complete_quest'
-  | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_feed'
+  | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_quests'
   | 'replay_create_quest' | 'replay_complete_quest';
 
 export function reportFailure(operation: Operation, error: unknown) {

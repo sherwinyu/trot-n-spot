@@ -60,7 +60,7 @@ export function useQuests() {
 
     function handleFailure(error: unknown) {
       const offline = isNetworkError(error);
-      if (!offline) reportFailure('load_feed', error);
+      if (!offline) reportFailure('load_quests', error);
       setFetchState(offline ? 'offline' : 'error');
     }
 

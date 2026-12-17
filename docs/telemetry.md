@@ -48,7 +48,8 @@ events. No collector to run or second vendor to configure.
 - Fixed event and screen names only. No account, pack or quest identifiers,
   invite codes, coordinates, photos, captions, receipts, URLs, raw errors,
   stacks, console logs or session replay. Errors cover the router boundary,
-  pack RPC errors, feed, walk and quest operations, and permanent replay failures.
+  pack RPC errors, shared Feed and History loads (`load_quests`), walk and
+  quest operations, and permanent replay failures.
   This is not native crash reporting, backend tracing or a full exception log.
 - Delivery is best effort, with a five-second timeout and no retries or disk
   storage. Events while offline (especially queued signals) may be lost.
