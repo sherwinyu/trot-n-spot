@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
-let visit: { id?: string } = {};
+let visit: { id?: string; lastScreen?: string } = {};
 
 export function resetVisit() {
   visit = {};
@@ -112,6 +112,8 @@ const screens = new Map([
 
 export function trackScreen(route: string) {
   const name = screens.get(route);
+  if (name === visit.lastScreen) return;
+  visit.lastScreen = name;
   if (name) capture('$screen', { $screen_name: name });
 }
 

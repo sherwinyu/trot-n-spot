@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { useFonts } from 'expo-font';
 import { ErrorBoundary as RouterErrorBoundary, ErrorBoundaryProps, Slot, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -34,9 +34,6 @@ function AuthGate() {
   const { session, loading, packs, packsReady } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const userId = session?.user.id;
-  const route = segments.join('/');
-  const lastScreen = useRef<{ route: string; userId?: string } | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -60,11 +57,8 @@ function AuthGate() {
       // once you have packs; everything else in (auth) bounces home.
       if (inAuthGroup && secondSegment !== 'packs') return router.replace('/(tabs)');
     }
-    if (lastScreen.current?.route !== route || lastScreen.current.userId !== userId) {
-      lastScreen.current = { route, userId };
-      trackScreen(route);
-    }
-  }, [session, loading, packs, packsReady, segments, route, userId]);
+    trackScreen(segments.join('/'));
+  }, [session, loading, packs, packsReady, segments]);
 
   return <Slot />;
 }

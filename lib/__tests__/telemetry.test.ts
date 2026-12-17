@@ -52,6 +52,15 @@ it('groups sanitized exceptions by operation, not message, within an anonymous v
   expect(next.distinct_id).toBe('visit-two');
 });
 
+it('deduplicates the same screen only within one visit', () => {
+  resetVisit();
+  trackScreen('(tabs)');
+  trackScreen('(tabs)');
+  resetVisit();
+  trackScreen('(tabs)');
+  expect(events().map(event => event.properties.$screen_name)).toEqual(['feed', 'feed']);
+});
+
 it('allows only fixed screen labels and ignores OAuth and unknown routes', () => {
   trackScreen('auth/callback');
   trackScreen('quest/private-id?code=private');
