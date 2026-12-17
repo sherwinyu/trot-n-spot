@@ -1,7 +1,11 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
+import { currentVisit } from '@/lib/telemetry';
+import { mockTelemetry } from '@/tests/telemetry';
 
+let mockAuthChanged: (event: string, session: { user: { id: string } } | null) => void;
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'visit' }));
 const mockSignOut = jest.fn();
 const mockReminderAccount = jest.fn();
 jest.mock('@/lib/auth', () => ({ signOut: () => mockSignOut(), signInWithGoogle: jest.fn() }));
@@ -13,7 +17,10 @@ jest.mock('@/lib/offline', () => ({ cacheClearAll: async () => {}, cacheGet: asy
 jest.mock('@/lib/supabase', () => ({ supabase: {
   auth: {
     getSession: async () => ({ data: { session: { user: { id: 'me' } } } }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }),
+    onAuthStateChange: (callback: typeof mockAuthChanged) => {
+      mockAuthChanged = callback;
+      return { data: { subscription: { unsubscribe: jest.fn() } } };
+    },
   },
   from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }),
 } }));
@@ -23,6 +30,23 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSignOut.mockResolvedValue(undefined);
   mockReminderAccount.mockResolvedValue(undefined);
+});
+
+describe('sign-out telemetry', () => {
+  const { events } = mockTelemetry();
+  it('invalidates pending outcomes even if sign-out and re-login are batched', async () => {
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const pending = currentVisit();
+    act(() => {
+      mockAuthChanged('TOKEN_REFRESHED', { user: { id: 'me' } });
+      pending.track('walk_started');
+      mockAuthChanged('SIGNED_OUT', null);
+      mockAuthChanged('SIGNED_IN', { user: { id: 'me' } });
+      pending.track('walk_ended');
+    });
+    expect(events().map(event => event.event)).toEqual(['session_ready', 'walk_started', 'session_ready']);
+  });
 });
 
 it('preserves reminders and the signed-in account when server sign-out fails', async () => {

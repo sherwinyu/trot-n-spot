@@ -13,7 +13,7 @@ import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { SyncProvider } from '@/providers/SyncProvider';
 import { NotificationProvider } from '@/providers/NotificationProvider';
 import { JourneyProvider } from '@/providers/JourneyProvider';
-import { reportFailure, resetVisit, track, trackScreen } from '@/lib/telemetry';
+import { reportFailure, track, trackScreen } from '@/lib/telemetry';
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   useEffect(() => reportFailure('render', props.error), [props.error]);
@@ -35,19 +35,8 @@ function AuthGate() {
   const segments = useSegments();
   const router = useRouter();
   const userId = session?.user.id;
-  const previousUser = useRef<string | undefined>(undefined);
   const route = segments.join('/');
-  const lastScreen = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (loading || previousUser.current === userId) return;
-    if (previousUser.current) {
-      resetVisit();
-      lastScreen.current = undefined;
-    }
-    previousUser.current = userId;
-    if (userId) track('session_ready');
-  }, [loading, userId]);
+  const lastScreen = useRef<{ route: string; userId?: string } | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -71,11 +60,11 @@ function AuthGate() {
       // once you have packs; everything else in (auth) bounces home.
       if (inAuthGroup && secondSegment !== 'packs') return router.replace('/(tabs)');
     }
-    if (lastScreen.current !== route) {
-      lastScreen.current = route;
+    if (lastScreen.current?.route !== route || lastScreen.current.userId !== userId) {
+      lastScreen.current = { route, userId };
       trackScreen(route);
     }
-  }, [session, loading, packs, packsReady, segments, route]);
+  }, [session, loading, packs, packsReady, segments, route, userId]);
 
   return <Slot />;
 }

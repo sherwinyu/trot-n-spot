@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Session, User } from '@supabase/supabase-js';
@@ -10,6 +10,7 @@ import { cacheClearAll, cacheGet, cacheSet } from '@/lib/offline';
 import { resetPrefetchMemory } from '@/lib/prefetch';
 import { removePushToken } from '@/lib/notifications';
 import { setWalkReminderAccount } from '@/lib/walkReminders';
+import { resetVisit, track } from '@/lib/telemetry';
 
 type CachedAccount = {
   profile: Profile;
@@ -49,6 +50,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Routing to pack onboarding must wait for a real answer, not an
   // empty initial state — otherwise every launch flashes the screen.
   const [packsReady, setPacksReady] = useState(false);
+  const previousUser = useRef<string | undefined>(undefined);
+
+  // React can batch sign-out and sign-in into one render.
+  const publishSession = useCallback((next: Session | null) => {
+    const userId = next?.user.id;
+    if (previousUser.current !== userId) {
+      if (previousUser.current) resetVisit();
+      previousUser.current = userId;
+      if (userId) track('session_ready');
+    }
+    setSession(next);
+    setUser(next?.user ?? null);
+  }, []);
 
   // Last-good profile + packs, so a cold start with no signal still lands
   // on the feed instead of onboarding or a blank screen.
@@ -98,15 +112,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s);
-      setUser(s?.user ?? null);
+      publishSession(s);
       if (s?.user) fetchProfile(s.user.id);
       setLoading(false);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setUser(s?.user ?? null);
+      publishSession(s);
       if (s?.user) {
         fetchProfile(s.user.id);
       } else {
@@ -118,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => subscription.unsubscribe();
-  }, [fetchProfile]);
+  }, [fetchProfile, publishSession]);
 
   const signIn = useCallback(async () => {
     await signInWithGoogle();
@@ -138,12 +150,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ExpoImage.clearDiskCache(),
       ]);
     }
-    setUser(null);
-    setSession(null);
+    publishSession(null);
     setProfile(null);
     setPacks([]);
     setPacksReady(false);
-  }, []);
+  }, [publishSession]);
 
   const refreshProfile = useCallback(async () => {
     if (user) await fetchProfile(user.id);
