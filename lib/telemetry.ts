@@ -69,11 +69,11 @@ function capture(event: string, properties: Record<string, unknown>) {
     event,
     timestamp: new Date().toISOString(),
     properties: {
+      ...properties,
       $process_person_profile: false,
       $geoip_disable: true,
       ...labels(),
       app_version: Constants.expoConfig?.version,
-      ...properties,
     },
   })).catch(() => {});
 }
