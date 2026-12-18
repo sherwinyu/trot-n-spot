@@ -48,7 +48,7 @@ describe('sign-out telemetry', () => {
     });
     expect(events().map(event => event.event)).toEqual(['session_ready', 'walk_started', 'session_ready']);
     expect(logs().map(record => record.body.stringValue)).toEqual([
-      'load_session succeeded', 'load_account failed', 'sign_out succeeded',
+      'load_session succeeded', 'load_account failed', 'session ended',
     ]);
     expect(logs()[2].attributes).not.toContainEqual(expect.objectContaining({ key: 'duration_ms' }));
   });

@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const publishSession = useCallback((next: Session | null) => {
     const userId = next?.user.id;
     if (previousUser.current !== userId) {
-      if (previousUser.current) resetVisit(userId ? undefined : 'sign_out');
+      if (previousUser.current) resetVisit(userId ? undefined : 'session_ended');
       previousUser.current = userId;
       if (userId) track('session_ready');
     }

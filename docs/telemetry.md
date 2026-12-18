@@ -55,17 +55,17 @@ then filter by its `visit_id` and sort by time to see what worked before and
 after it. This is the same anonymous ID as the visit's analytics events, not
 an account ID. Check `service.version` to isolate a release. Timed operations
 include `duration_ms` (client wait, not walk length).
-A successful `sign_out` marks the session ending, including automatic sign-out;
-it has no request duration.
+`session ended` marks a transition to signed out, including automatic expiry.
+It has no request duration and does not imply an explicit sign-out request.
 
 | Area | Operations |
 | --- | --- |
-| Startup and auth | `load_session`, `load_account` (profile and packs), `email_sign_in`, `email_sign_up`, `google_authorize` (browser handoff), `google_exchange` (callback), `sign_out` |
+| Startup and auth | `load_session`, `load_account` (profile and packs), `email_sign_in`, `email_sign_up`, `google_authorize` (browser handoff), `google_exchange` (callback), `session` (ended) |
 | Packs and walks | `create_pack`, `join_pack`, `leave_pack`, `load_walk`, `start_walk`, `end_walk` |
 | Feed and quest writes | `load_quests`, `create_quest`, `complete_quest`, `update_quest`, `delete_quest`, `replay_create_quest`, `replay_complete_quest` |
 | Conversation | `load_activity`, `add_comment`, `delete_comment`, `toggle_reaction` |
 | Groceries | `upload_receipt` (outbox upload, not server processing) |
-| Failures only | `render`, `sync_reminders` |
+| Failures only | `render`, `sync_reminders`, `sign_out` (explicit request) |
 
 - **ERROR**: a handled operation failed. `cause` distinguishes common database
   failures like permission denial, conflicts and missing references, otherwise
