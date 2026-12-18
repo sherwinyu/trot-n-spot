@@ -16,8 +16,8 @@ function labels() {
 
 let visit: { id?: string; lastScreen?: string } = {};
 
-export function resetVisit(reason?: 'sign_out') {
-  if (reason === 'sign_out') diagnostic('sign_out', 'succeeded');
+export function resetVisit(reason?: 'session_ended') {
+  if (reason === 'session_ended') diagnostic('session', 'ended');
   visit = {};
 }
 
@@ -103,13 +103,14 @@ const severity = {
   rejected: warn,
   synced: info,
   empty: info,
+  ended: info,
   cancelled: info,
   succeeded: info,
 };
 
-type LogOutcome = Exclude<keyof typeof severity, 'failed' | 'deferred' | 'synced'>;
+type LogOutcome = Exclude<keyof typeof severity, 'failed' | 'deferred' | 'synced' | 'ended'>;
 
-function diagnostic(operation: Operation, outcome: keyof typeof severity, cause?: string, startedAt?: number) {
+function diagnostic(operation: Operation | 'session', outcome: keyof typeof severity, cause?: string, startedAt?: number) {
   void send('/i/v1/logs', (id) => ({
     resourceLogs: [{
       resource: {
