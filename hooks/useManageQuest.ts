@@ -87,7 +87,8 @@ export function useManageQuest() {
         log('update_quest');
         return data as Quest;
       } catch (err) {
-        logFailure('update_quest', err);
+        if (isNetworkError(err)) log('update_quest', 'offline');
+        else logFailure('update_quest', err);
         return fail(err, 'Failed to update quest');
       } finally {
         setLoading(false);
@@ -122,7 +123,8 @@ export function useManageQuest() {
         log('delete_quest');
         return true;
       } catch (err) {
-        logFailure('delete_quest', err);
+        if (isNetworkError(err)) log('delete_quest', 'offline');
+        else logFailure('delete_quest', err);
         fail(err, 'Failed to delete quest');
         return false;
       } finally {

@@ -175,14 +175,19 @@ type Operation = ExceptionOperation | 'load_walk' | 'sync_reminders' | 'leave_pa
   | 'update_quest' | 'delete_quest' | 'load_quest_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
 
 // Use only for actions where a resolved promise always means success.
-export async function withOperationLog<T>(operation: Operation, action: () => Promise<T>): Promise<T> {
+export async function withOperationLog<T>(
+  operation: Operation,
+  action: () => Promise<T>,
+  isOffline?: (error: unknown) => boolean,
+): Promise<T> {
   const { log, logFailure } = currentVisit();
   try {
     const result = await action();
     log(operation);
     return result;
   } catch (error) {
-    logFailure(operation, error);
+    if (isOffline?.(error)) log(operation, 'offline');
+    else logFailure(operation, error);
     throw error;
   }
 }

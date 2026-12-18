@@ -72,7 +72,8 @@ It has no request duration and does not imply an explicit sign-out request.
   failures like permission denial, conflicts and missing references, otherwise
   a coarse JS error class. No backend messages or arbitrary error codes.
 - **WARN**: `queued` means a write was saved locally, `deferred` means replay
-  stopped and the write stays queued. `offline` means no new write was queued.
+  stopped and the write stays queued. `offline` means a connectivity failure
+  without a newly queued write, including conversation reads and writes.
   `rejected` covers a pack business-rule rejection or invalid OAuth callback.
 - **INFO**: `succeeded` for a direct operation or `synced` for a replay.
   `empty` means no saved session; `cancelled` is not a successful sign-in.
