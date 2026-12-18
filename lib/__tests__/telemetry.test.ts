@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
-import { reportFailure, resetVisit, track, trackScreen } from '../telemetry';
+import { currentVisit, reportFailure, resetVisit, track, trackScreen } from '../telemetry';
 import { mockTelemetry } from '@/tests/telemetry';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'other-visit') }));
@@ -8,6 +8,33 @@ jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'other-visit') }));
 const { request, events, logs } = mockTelemetry();
 
 afterEach(() => { delete process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT; });
+
+it('logs timed outcomes without analytics or cross-visit attribution', () => {
+  resetVisit();
+  const pending = currentVisit();
+  pending.log('load_quests');
+  pending.logFailure('add_comment', { code: 'private-code', message: 'private text' });
+  resetVisit();
+  pending.log('create_quest', 'queued');
+  pending.logFailure('add_comment', new Error());
+
+  expect(events()).toEqual([]);
+  expect(logs()).toMatchObject([
+    {
+      severityText: 'INFO', severityNumber: 9, body: { stringValue: 'load_quests succeeded' },
+      attributes: expect.arrayContaining([
+        { key: 'product', value: { stringValue: 'trot_n_spot' } },
+        { key: 'visit_id', value: { stringValue: 'trot_n_spot:other-visit' } },
+        { key: 'duration_ms', value: { intValue: expect.stringMatching(/^\d+$/) } },
+      ]),
+    },
+    {
+      severityText: 'ERROR', body: { stringValue: 'add_comment failed' },
+      attributes: expect.arrayContaining([{ key: 'cause', value: { stringValue: 'Error' } }]),
+    },
+  ]);
+  expect(JSON.stringify(logs())).not.toContain('private');
+});
 
 it('labels events, screens, exceptions and logs consistently in the shared project', () => {
   process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT = 'preview';
@@ -102,6 +129,8 @@ it('allows only fixed screen labels and ignores OAuth and unknown routes', () =>
 
 it('requires an explicit region and a public project token', () => {
   delete process.env.EXPO_PUBLIC_POSTHOG_TOKEN;
+  currentVisit().log('load_quests');
+  currentVisit().logFailure('add_comment', new Error());
   track('app_opened');
   reportFailure('render', new Error('private'));
   trackScreen('(auth)/login');

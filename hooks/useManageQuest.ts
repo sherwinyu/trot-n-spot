@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { isNetworkError } from '@/lib/offline';
+import { currentVisit } from '@/lib/telemetry';
 import { canManageQuest, canReassignQuest, ownedPhotoPaths } from '@/lib/questPermissions';
 import { Quest, QUEST_COLUMNS_NO_LOCATION } from '@/types/database';
 
@@ -55,6 +56,7 @@ export function useManageQuest() {
 
       setLoading(true);
       setError(null);
+      const { log, logFailure } = currentVisit();
       try {
         // Assignment only changes while the hunt is still on: a finder may
         // complete the quest between opening the form and saving, so the
@@ -82,8 +84,10 @@ export function useManageQuest() {
               : 'Quest not found or already deleted'
           );
         }
+        log('update_quest');
         return data as Quest;
       } catch (err) {
+        logFailure('update_quest', err);
         return fail(err, 'Failed to update quest');
       } finally {
         setLoading(false);
@@ -100,6 +104,7 @@ export function useManageQuest() {
       }
       setLoading(true);
       setError(null);
+      const { log, logFailure } = currentVisit();
       try {
         const { error: err, count } = await supabase
           .from('quests')
@@ -114,8 +119,10 @@ export function useManageQuest() {
         if (paths.length > 0) {
           await supabase.storage.from('quest-photos').remove(paths);
         }
+        log('delete_quest');
         return true;
       } catch (err) {
+        logFailure('delete_quest', err);
         fail(err, 'Failed to delete quest');
         return false;
       } finally {

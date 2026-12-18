@@ -10,7 +10,7 @@ import { cacheClearAll, cacheGet, cacheSet } from '@/lib/offline';
 import { resetPrefetchMemory } from '@/lib/prefetch';
 import { removePushToken } from '@/lib/notifications';
 import { setWalkReminderAccount } from '@/lib/walkReminders';
-import { resetVisit, track } from '@/lib/telemetry';
+import { currentVisit, resetVisit, track } from '@/lib/telemetry';
 
 type CachedAccount = {
   profile: Profile;
@@ -56,7 +56,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const publishSession = useCallback((next: Session | null) => {
     const userId = next?.user.id;
     if (previousUser.current !== userId) {
-      if (previousUser.current) resetVisit();
+      if (previousUser.current) {
+        if (!userId) currentVisit().log('sign_out');
+        resetVisit();
+      }
       previousUser.current = userId;
       if (userId) track('session_ready');
     }
@@ -75,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchProfile = useCallback(async (userId: string) => {
+    const { log, logFailure } = currentVisit();
     hydrateSignedPhotoUrlCache();
     const cachedLoad = loadCachedAccount(userId);
 
@@ -84,7 +88,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .eq('id', userId)
       .single();
 
-    if (error || !data) return;
+    if (error || !data) {
+      logFailure('load_account', error);
+      return;
+    }
     const nextProfile = data as Profile;
     setProfile(nextProfile);
 
@@ -107,11 +114,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPacks(nextPacks);
       setPacksReady(true);
       cacheSet(`account:${userId}`, { profile: nextProfile, packs: nextPacks });
+      log('load_account');
+    } else {
+      logFailure('load_account', packError);
     }
   }, [loadCachedAccount]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
+    const { log, logFailure } = currentVisit();
+    supabase.auth.getSession().then(({ data: { session: s }, error }) => {
+      if (error) logFailure('load_session', error);
+      else log('load_session', s ? 'succeeded' : 'empty');
       publishSession(s);
       if (s?.user) fetchProfile(s.user.id);
       setLoading(false);
@@ -137,9 +150,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const { logFailure } = currentVisit();
     // Needs the outgoing session's RLS, so it runs before the sign-out.
     await removePushToken().catch(() => {});
-    await authSignOut();
+    try {
+      await authSignOut();
+    } catch (err) {
+      logFailure('sign_out', err);
+      throw err;
+    }
     await setWalkReminderAccount(null).catch((e) => console.warn('reminder cleanup failed', e));
     clearSignedPhotoUrlCache();
     resetPrefetchMemory();

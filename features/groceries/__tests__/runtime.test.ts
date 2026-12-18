@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
 import { createReceiptClient } from '../api';
 import { createReceiptOutbox } from '../outbox';
+import { mockTelemetry } from '@/tests/telemetry';
 
 jest.mock('@/lib/supabase', () => ({
   supabase: { auth: { getSession: jest.fn() } },
@@ -24,6 +25,28 @@ jest.mock('expo-crypto', () => {
 beforeEach(async () => {
   await AsyncStorage.clear();
   jest.clearAllMocks();
+});
+describe('receipt upload diagnostics', () => {
+  const { events, logs } = mockTelemetry();
+  test('logs failed and retried uploads without receipt or connection data', async () => {
+    const client = createReceiptClient('private-user');
+    await client.saveConnection({ url: 'https://private.example' });
+    jest.spyOn(client, 'api')
+      .mockRejectedValueOnce(new Error('private failure'))
+      .mockResolvedValueOnce({ id: 'private-id' });
+    const outbox = createReceiptOutbox(client, 'private-user');
+    await outbox.initOutbox();
+    await outbox.enqueue([{ uri: 'file:///private.jpg', name: 'private.jpg' }]);
+    await outbox.drain();
+    expect(outbox.snapshot()[0].status).toBe('failed');
+    await outbox.retryUploads();
+    expect(outbox.snapshot()).toEqual([]);
+    expect(events()).toEqual([]);
+    expect(logs().map(record => record.body.stringValue)).toEqual([
+      'upload_receipt failed', 'upload_receipt succeeded',
+    ]);
+    expect(JSON.stringify(logs())).not.toContain('private');
+  });
 });
 test('server settings and receipt queues stay isolated between Trot n Spot accounts', async () => {
   const alice = createReceiptClient('alice'),

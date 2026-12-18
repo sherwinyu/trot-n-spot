@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FS from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 import type { ReceiptClient } from './api';
+import { currentVisit } from '@/lib/telemetry';
 
 export type Upload = {
   id: string;
@@ -145,6 +146,7 @@ export function createReceiptOutbox(client: ReceiptClient, userId: string) {
     await deleteLocal(upload);
   }
   async function uploadOne(upload: Upload) {
+    const { log, logFailure } = currentVisit();
     const target = connection();
     try {
       if (upload.targetURL !== target.url)
@@ -185,8 +187,10 @@ export function createReceiptOutbox(client: ReceiptClient, userId: string) {
         queue = queue.filter((u) => u.id !== upload.id);
       });
       await deleteLocal(upload).catch(() => {});
+      log('upload_receipt');
     } catch (error) {
       if (!client.isActive()) return;
+      logFailure('upload_receipt', error);
       await mutate(() => {
         queue = queue.map((u) =>
           u.id === upload.id

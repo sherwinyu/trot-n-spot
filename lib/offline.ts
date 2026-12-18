@@ -90,6 +90,7 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
   let synced = 0;
 
   for (const mutation of queue) {
+    const startedAt = Date.now();
     const operation = mutation.type === 'create_quest' ? 'replay_create_quest' : 'replay_complete_quest';
     try {
       if (mutation.type === 'create_quest') {
@@ -99,18 +100,18 @@ export async function flushQueue(handlers: FlushHandlers, userId?: string): Prom
       }
       await removeFromQueue(mutation);
       synced++;
-      logReplay(operation, 'synced');
+      logReplay(operation, 'synced', startedAt);
       track(mutation.type === 'create_quest' ? 'quest_creation_synced' : 'quest_completion_synced');
     } catch (err) {
       if (isNetworkError(err)) {
-        logReplay(operation, 'deferred');
+        logReplay(operation, 'deferred', startedAt);
         break;
       }
       // Permanent failure (RLS rejection, bad data): drop it so the
       // queue doesn't wedge. The quest simply won't exist.
       console.warn('Dropping unsyncable mutation', mutation.type);
       await removeFromQueue(mutation);
-      reportFailure(operation, err);
+      reportFailure(operation, err, startedAt);
     }
   }
 

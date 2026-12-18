@@ -55,13 +55,14 @@ export function useQuests() {
       return;
     }
     setLoading(true);
-    const { reportFailure } = currentVisit();
+    const { log, reportFailure } = currentVisit();
     setFetchState('fetching');
     await hydrateFromCache();
 
     function handleFailure(error: unknown) {
       const offline = isNetworkError(error);
-      if (!offline) reportFailure('load_quests', error);
+      if (offline) log('load_quests', 'offline');
+      else reportFailure('load_quests', error);
       setFetchState(offline ? 'offline' : 'error');
     }
 
@@ -95,6 +96,7 @@ export function useQuests() {
         setFetchState('fresh');
         cacheSet(`quests:${user.id}`, next);
         prefetchQuestPhotos(next);
+        log('load_quests');
       } else {
         handleFailure(failure);
       }

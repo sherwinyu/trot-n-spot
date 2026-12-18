@@ -4,7 +4,7 @@ import { JourneyProvider, useJourney } from '@/providers/JourneyProvider';
 import { AppState } from 'react-native';
 import { mockTelemetry } from '@/tests/telemetry';
 
-const { events } = mockTelemetry();
+const { events, logs } = mockTelemetry();
 
 const mockAuth: { user: { id: string } | null; loading: boolean } = { user: { id: 'me' }, loading: false };
 const mockFetch = jest.fn();
@@ -48,6 +48,9 @@ it('shares a backdated start and end between all consumers', async () => {
   await act(async () => { await result.current.profile.endJourney(); });
   expect(result.current.create.activeJourney).toBeNull();
   expect(events()).toMatchObject([{ event: 'walk_started' }, { event: 'walk_ended' }]);
+  expect(logs().map(record => record.body.stringValue)).toEqual([
+    'load_walk succeeded', 'start_walk succeeded', 'end_walk succeeded',
+  ]);
 });
 
 it('serializes a notification start and a concurrent manual start', async () => {
@@ -74,6 +77,7 @@ it('keeps an active walk visible when ending fails', async () => {
   expect(result.current.activeJourney).toEqual(active);
   expect(result.current.isBusy).toBe(false);
   expect(events()).toMatchObject([{ event: '$exception', properties: { operation: 'end_walk' } }]);
+  expect(logs().map(record => record.body.stringValue)).toEqual(['load_walk succeeded', 'end_walk failed']);
 });
 
 it('does not claim a walk failed just because notification cancellation failed', async () => {
@@ -83,6 +87,9 @@ it('does not claim a walk failed just because notification cancellation failed',
   await act(async () => { await result.current.startJourney(); });
   expect(result.current.activeJourney).toEqual(active);
   expect(result.current.reminderError).toMatch(/could not be refreshed/);
+  expect(logs().map(record => record.body.stringValue)).toEqual([
+    'load_walk succeeded', 'start_walk succeeded', 'sync_reminders failed',
+  ]);
 });
 
 it('refreshes on foreground and ignores an old read that races with a start', async () => {
