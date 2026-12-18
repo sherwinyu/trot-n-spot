@@ -26,7 +26,7 @@ events. No collector to run or second vendor to configure.
 3. Check Activity while opening the app, starting a walk and creating a quest
    with a test account. Inspect the properties before enabling anything else.
    The automated alternative needs no project and makes no PostHog requests:
-   `npx jest --runInBand telemetry useCompleteQuest useJourney offline`.
+   `npx jest --runInBand telemetry Diagnostics googleAuth useCompleteQuest useJourney useQuestActivity offline runtime walkReminderSignOut`.
 
 ## What to measure
 
@@ -49,20 +49,43 @@ or alias visits across products. Logs carry these labels as record attributes.
 
 ## Investigating a failure
 
-In PostHog Logs filter service `trot-n-spot` by `operation` and platform.
-Use `visit_id` (the event's anonymous distinct ID) to correlate records with
-nearby events. Check `service.version` to isolate a release.
+In PostHog **Logs**, filter service `trot-n-spot` by `product = trot_n_spot`,
+`environment`, `platform` and `operation`. Start with an error or warning,
+then filter by its `visit_id` and sort by time to see what worked before and
+after it. This is the same anonymous ID as the visit's analytics events, not
+an account ID. Check `service.version` to isolate a release. Timed operations
+include `duration_ms` (client wait, not walk length).
+
+| Area | Operations |
+| --- | --- |
+| Startup and auth | `load_session`, `load_account` (profile and packs), `email_sign_in`, `email_sign_up`, `google_authorize` (browser handoff), `google_exchange` (callback), `sign_out` |
+| Packs and walks | `create_pack`, `join_pack`, `leave_pack`, `load_walk`, `start_walk`, `end_walk` |
+| Feed and quest writes | `load_quests`, `create_quest`, `complete_quest`, `update_quest`, `delete_quest`, `replay_create_quest`, `replay_complete_quest` |
+| Conversation | `load_activity`, `add_comment`, `delete_comment`, `toggle_reaction` |
+| Groceries | `upload_receipt` (outbox upload, not server processing) |
+| Failures only | `render`, `sync_reminders` |
 
 - **ERROR**: a handled operation failed. `cause` distinguishes common database
   failures like permission denial, conflicts and missing references, otherwise
   a coarse JS error class. No backend messages or arbitrary error codes.
-- **WARN**: replay deferred on connectivity failure; the write stays queued.
-- **INFO**: replay synced. Look for a later success for the same operation;
-  this is not proof a specific write succeeded because no record IDs are sent.
+- **WARN**: `queued` means a write was saved locally, `deferred` means replay
+  stopped and the write stays queued. `offline` means no new write was queued.
+  `rejected` covers a pack business-rule rejection or invalid OAuth callback.
+- **INFO**: `succeeded` for a direct operation or `synced` for a replay.
+  `empty` means no saved session; `cancelled` is not a successful sign-in.
+  A later success in the visit is not proof a specific write succeeded because
+  no record IDs are sent.
 
 The same project settings gate [OTLP logs](https://posthog.com/docs/logs/installation/other)
 and analytics. These are explicit diagnostics, not a console or HTTP dump.
-An offline warning may itself be undeliverable.
+An offline warning may itself be undeliverable. Operations finishing after
+sign-out or an account switch do not log into the next visit.
+
+For a new diagnostic, add a fixed operation name in `lib/telemetry.ts`.
+Use `withOperationLog` for actions that reject on failure; otherwise bind
+`currentVisit()` before awaiting and call `log` or `logFailure` at the outcome.
+Neither emits analytics. Existing `reportFailure` calls already log an ERROR
+and capture an exception; don't log the same failure twice.
 
 ## Boundaries
 

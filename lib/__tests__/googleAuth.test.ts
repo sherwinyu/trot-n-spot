@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
 import { completeGoogleSignIn, getGoogleRedirectUrl, signInWithGoogle } from '../googleAuth';
+import { mockTelemetry } from '@/tests/telemetry';
 
 const authorize = jest.mocked(supabase.auth.signInWithOAuth);
 const exchange = jest.mocked(supabase.auth.exchangeCodeForSession);
@@ -54,11 +55,28 @@ it('does not overwrite the verifier when sign-in is tapped twice', async () => {
   await first;
 });
 
-it('exchanges a callback only once when both router and browser deliver it', async () => {
-  const code = freshCode();
-  await Promise.all([completeGoogleSignIn({ code }), completeGoogleSignIn({ code })]);
-  await completeGoogleSignIn({ code });
-  expect(exchange).toHaveBeenCalledTimes(1);
+describe('Google sign-in diagnostics', () => {
+  const { logs, events } = mockTelemetry();
+  it('exchanges and logs a callback only once when both router and browser deliver it', async () => {
+    const code = freshCode();
+    await Promise.all([completeGoogleSignIn({ code }), completeGoogleSignIn({ code })]);
+    await completeGoogleSignIn({ code });
+    expect(exchange).toHaveBeenCalledTimes(1);
+    expect(logs()).toMatchObject([{ body: { stringValue: 'google_exchange succeeded' } }]);
+    expect(events()).toEqual([]);
+    expect(JSON.stringify(logs())).not.toMatch(/single-use|existing-user/);
+  });
+
+  it('never forwards the authorization URL, callback code or provider failure', async () => {
+    browser.mockResolvedValue({ type: 'success', url: `quest://auth/callback?code=${freshCode()}` });
+    exchange.mockResolvedValue({ data: { session: null }, error: { message: 'private' } } as any);
+    await expect(signInWithGoogle()).rejects.toThrow('Could not finish');
+    expect(logs().map(record => record.body.stringValue)).toEqual([
+      'google_authorize succeeded', 'google_exchange failed',
+    ]);
+    expect(events()).toEqual([]);
+    expect(JSON.stringify(logs())).not.toMatch(/single-use|project.supabase|private|quest:\/\//);
+  });
 });
 
 it('can finish a cold-start callback without an in-memory sign-in attempt', async () => {

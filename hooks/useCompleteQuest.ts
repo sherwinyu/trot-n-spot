@@ -34,8 +34,7 @@ export function useCompleteQuest() {
     setLoading(true);
     setError(null);
 
-    const { reportFailure, track } = currentVisit();
-    const startedAt = Date.now();
+    const { log, reportFailure, track, startedAt } = currentVisit();
     try {
       const payload = {
         questId,
@@ -49,12 +48,14 @@ export function useCompleteQuest() {
 
       try {
         await syncCompleteQuest(payload);
+        log('complete_quest');
         track('quest_completed', startedAt);
         return { queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'complete_quest', payload });
         await refreshPendingCount();
+        log('complete_quest', 'queued');
         track('quest_completion_queued', startedAt);
         return { queued: true };
       }
@@ -71,15 +72,16 @@ export function useCompleteQuest() {
     if (!user) return null;
     setLoading(true);
     setError(null);
-    const { reportFailure, track } = currentVisit();
-    const startedAt = Date.now();
+    const { log, reportFailure, track, startedAt } = currentVisit();
     try {
       await promotePhotoComment(questId, commentId, journeyId);
+      log('complete_quest');
       track('quest_completed', startedAt);
       return { queued: false };
     } catch (err: any) {
       const offline = isNetworkError(err);
-      if (!offline) reportFailure('complete_quest', err);
+      if (offline) log('complete_quest', 'offline');
+      else reportFailure('complete_quest', err);
       setError(offline ? "You're offline — reconnect to complete with this photo." : err.message ?? 'Could not complete quest');
       return null;
     } finally {

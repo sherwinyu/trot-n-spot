@@ -23,15 +23,25 @@ export function resetVisit() {
 // Bind asynchronous work before its first await, even before the first event.
 export function currentVisit() {
   const owner = visit;
+  const startedAt = Date.now();
   return {
+    startedAt,
     track: (event: ProductEvent, startedAt?: number) => {
       if (owner === visit) track(event, startedAt);
     },
-    reportFailure: (operation: Operation, error: unknown) => {
-      if (owner === visit) reportFailure(operation, error);
+    log: (operation: Operation, outcome: LogOutcome = 'succeeded') => {
+      if (owner !== visit) return;
+      const cause = outcome === 'queued' || outcome === 'offline' ? 'network' : undefined;
+      diagnostic(operation, outcome, cause, startedAt);
     },
-    logReplay: (operation: ReplayOperation, outcome: 'synced' | 'deferred') => {
-      if (owner === visit) diagnostic(operation, outcome, outcome === 'deferred' ? 'network' : undefined);
+    logFailure: (operation: Operation, error: unknown) => {
+      if (owner === visit) diagnostic(operation, 'failed', failureCause(error), startedAt);
+    },
+    reportFailure: (operation: ExceptionOperation, error: unknown, since = startedAt) => {
+      if (owner === visit) reportFailure(operation, error, since);
+    },
+    logReplay: (operation: ReplayOperation, outcome: 'synced' | 'deferred', since: number) => {
+      if (owner === visit) diagnostic(operation, outcome, outcome === 'deferred' ? 'network' : undefined, since);
     },
   };
 }
@@ -82,13 +92,23 @@ function attributes(fields: Record<string, string>) {
   return Object.entries(fields).map(([key, stringValue]) => ({ key, value: { stringValue } }));
 }
 
+const info = { severityNumber: 9, severityText: 'INFO' };
+const warn = { severityNumber: 13, severityText: 'WARN' };
 const severity = {
   failed: { severityNumber: 17, severityText: 'ERROR' },
-  deferred: { severityNumber: 13, severityText: 'WARN' },
-  synced: { severityNumber: 9, severityText: 'INFO' },
+  deferred: warn,
+  queued: warn,
+  offline: warn,
+  rejected: warn,
+  synced: info,
+  empty: info,
+  cancelled: info,
+  succeeded: info,
 };
 
-function diagnostic(operation: Operation, outcome: keyof typeof severity, cause?: string) {
+type LogOutcome = Exclude<keyof typeof severity, 'failed' | 'deferred' | 'synced'>;
+
+function diagnostic(operation: Operation, outcome: keyof typeof severity, cause?: string, startedAt?: number) {
   void send('/i/v1/logs', (id) => ({
     resourceLogs: [{
       resource: {
@@ -104,7 +124,12 @@ function diagnostic(operation: Operation, outcome: keyof typeof severity, cause?
           timeUnixNano: `${Date.now()}000000`,
           ...severity[outcome],
           body: { stringValue: `${operation} ${outcome}` },
-          attributes: attributes({ ...labels(), operation, outcome, visit_id: id, ...(cause ? { cause } : {}) }),
+          attributes: [
+            ...attributes({ ...labels(), operation, outcome, visit_id: id, ...(cause ? { cause } : {}) }),
+            ...(startedAt === undefined ? [] : [
+              { key: 'duration_ms', value: { intValue: String(Math.max(0, Date.now() - startedAt)) } },
+            ]),
+          ],
         }],
       }],
     }],
@@ -140,8 +165,25 @@ export function track(event: ProductEvent, startedAt?: number) {
 }
 
 type ReplayOperation = 'replay_create_quest' | 'replay_complete_quest';
-type Operation = ReplayOperation | 'render' | 'create_quest' | 'complete_quest'
+type ExceptionOperation = ReplayOperation | 'render' | 'create_quest' | 'complete_quest'
   | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_quests';
+type Operation = ExceptionOperation | 'load_walk' | 'sync_reminders' | 'leave_pack'
+  | 'load_session' | 'load_account' | 'sign_out' | 'upload_receipt'
+  | 'google_authorize' | 'google_exchange' | 'email_sign_in' | 'email_sign_up'
+  | 'update_quest' | 'delete_quest' | 'load_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
+
+// Use only for actions where a resolved promise always means success.
+export async function withOperationLog<T>(operation: Operation, action: () => Promise<T>): Promise<T> {
+  const { log, logFailure } = currentVisit();
+  try {
+    const result = await action();
+    log(operation);
+    return result;
+  } catch (error) {
+    logFailure(operation, error);
+    throw error;
+  }
+}
 
 function failureCause(error: unknown) {
   if (error && typeof error === 'object' && 'code' in error) {
@@ -157,9 +199,9 @@ function failureCause(error: unknown) {
     : error instanceof ReferenceError ? 'ReferenceError' : 'Error';
 }
 
-export function reportFailure(operation: Operation, error: unknown) {
+export function reportFailure(operation: ExceptionOperation, error: unknown, startedAt?: number) {
   const type = failureCause(error);
-  diagnostic(operation, 'failed', type);
+  diagnostic(operation, 'failed', type, startedAt);
   capture('$exception', {
     operation,
     $exception_fingerprint: `${product}:${operation}:${type}`,

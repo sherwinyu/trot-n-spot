@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('sign-out telemetry', () => {
-  const { events } = mockTelemetry();
+  const { events, logs } = mockTelemetry();
   it('invalidates pending outcomes even if sign-out and re-login are batched', async () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -44,8 +44,12 @@ describe('sign-out telemetry', () => {
       mockAuthChanged('SIGNED_OUT', null);
       mockAuthChanged('SIGNED_IN', { user: { id: 'me' } });
       pending.track('walk_ended');
+      pending.log('end_walk');
     });
     expect(events().map(event => event.event)).toEqual(['session_ready', 'walk_started', 'session_ready']);
+    expect(logs().map(record => record.body.stringValue)).toEqual([
+      'load_session succeeded', 'load_account failed', 'sign_out succeeded',
+    ]);
   });
 });
 

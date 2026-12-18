@@ -46,8 +46,7 @@ export function useCreateQuest() {
     setLoading(true);
     setError(null);
 
-    const { reportFailure, track } = currentVisit();
-    const startedAt = Date.now();
+    const { log, reportFailure, track, startedAt } = currentVisit();
     try {
       const questId = Crypto.randomUUID();
       const createdAt = new Date().toISOString();
@@ -96,12 +95,14 @@ export function useCreateQuest() {
 
       try {
         await syncCreateQuest(payload);
+        log('create_quest');
         track('quest_created', startedAt);
         return { quest, queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'create_quest', payload });
         await refreshPendingCount();
+        log('create_quest', 'queued');
         track('quest_creation_queued', startedAt);
         return { quest, queued: true };
       }

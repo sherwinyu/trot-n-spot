@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
+import { currentVisit, withOperationLog } from '@/lib/telemetry';
 
 const CALLBACK_PATH = '/auth/callback';
 const SIGN_IN_FAILED = 'Could not finish Google sign-in. Please try again.';
@@ -24,25 +25,27 @@ let lastExchange: { code: string; promise: Promise<void> } | undefined;
 
 export async function completeGoogleSignIn(params: CallbackParams): Promise<void> {
   if (params.error || params.error_code) {
+    currentVisit().log('google_exchange', params.error === 'access_denied' ? 'cancelled' : 'rejected');
     throw new Error(params.error === 'access_denied'
       ? 'Google sign-in was cancelled. Please try again.'
       : SIGN_IN_FAILED);
   }
   if (typeof params.code !== 'string' || !params.code.trim()) {
+    currentVisit().log('google_exchange', 'rejected');
     throw new Error('This sign-in link is incomplete. Please start Google sign-in again.');
   }
   const code = params.code;
   if (lastExchange?.code === code) return lastExchange.promise;
 
-  const promise = (async () => {
+  const promise = withOperationLog('google_exchange', async () => {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error || !data.session) throw new Error(SIGN_IN_FAILED);
-  })();
+  });
   lastExchange = { code, promise };
   return promise;
 }
 
-async function performGoogleSignIn(): Promise<void> {
+async function authorizeGoogle(): Promise<CallbackParams | 'cancelled' | 'redirected'> {
   const redirectTo = getGoogleRedirectUrl();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -63,11 +66,11 @@ async function performGoogleSignIn(): Promise<void> {
   if (Platform.OS === 'web') {
     // Full-page redirect avoids popup blockers and resumes through /auth/callback.
     window.location.assign(data.url);
-    return;
+    return 'redirected';
   }
 
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type === 'cancel' || result.type === 'dismiss') return;
+  if (result.type === 'cancel' || result.type === 'dismiss') return 'cancelled';
   if (result.type !== 'success') throw new Error(SIGN_IN_FAILED);
 
   const callback = new URL(result.url);
@@ -77,11 +80,24 @@ async function performGoogleSignIn(): Promise<void> {
     throw new Error('Unexpected sign-in redirect. Please try again.');
   }
   const fragment = new URLSearchParams(callback.hash.slice(1));
-  await completeGoogleSignIn({
+  return {
     code: callback.searchParams.get('code') ?? undefined,
     error: callback.searchParams.get('error') ?? fragment.get('error') ?? undefined,
     error_code: callback.searchParams.get('error_code') ?? fragment.get('error_code') ?? undefined,
-  });
+  };
+}
+
+async function performGoogleSignIn(): Promise<void> {
+  const { log, logFailure } = currentVisit();
+  let result;
+  try {
+    result = await authorizeGoogle();
+  } catch (err) {
+    logFailure('google_authorize', err);
+    throw err;
+  }
+  log('google_authorize', result === 'cancelled' ? 'cancelled' : 'succeeded');
+  if (typeof result !== 'string') await completeGoogleSignIn(result);
 }
 
 let pendingSignIn: Promise<void> | undefined;

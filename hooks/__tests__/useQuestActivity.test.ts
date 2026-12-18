@@ -22,12 +22,32 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => 'new-comment' }));
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useQuestActivity } from '../useQuestActivity';
+import { mockTelemetry } from '@/tests/telemetry';
 
 const existing = { id: 'c1', quest_id: 'q1', pack_id: 'p1', author_id: 'other', body: 'hi', created_at: 't', kind: 'reply' as const, photo_path: null, photo_full_path: null, photo_thumbnail_path: null };
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockFetch.mockResolvedValue({ comments: [existing], reactions: [] });
+});
+
+describe('activity diagnostics', () => {
+  const { events, logs } = mockTelemetry();
+  it('logs a rejection and successful retry without comment data or analytics', async () => {
+    mockInsertComment.mockRejectedValueOnce({ code: '42501', message: 'private details' })
+      .mockResolvedValueOnce(existing);
+    const { result } = renderHook(() => useQuestActivity('private-quest'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      expect(await result.current.addComment('private comment')).toBe(false);
+      expect(await result.current.addComment('private retry')).toBe(true);
+    });
+    expect(events()).toEqual([]);
+    expect(logs().map(record => record.body.stringValue)).toEqual([
+      'load_activity succeeded', 'add_comment failed', 'add_comment succeeded',
+    ]);
+    expect(JSON.stringify(logs())).not.toContain('private');
+  });
 });
 
 it('loads the quest\'s comments and reactions', async () => {

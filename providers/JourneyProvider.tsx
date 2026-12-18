@@ -35,10 +35,12 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
 
   const syncReminders = useCallback(async (journeys: Journey[]) => {
     if (!userId || owner.current !== userId) return;
+    const { logFailure } = currentVisit();
     try {
       await syncWalkReminders(userId, journeys);
       if (owner.current === userId) setReminderError(null);
-    } catch {
+    } catch (err) {
+      logFailure('sync_reminders', err);
       if (owner.current === userId) setReminderError('Walk reminders could not be refreshed. Open the app to retry.');
     }
   }, [userId]);
@@ -46,14 +48,18 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const refreshJourney = useCallback(async () => {
     if (!userId || operation.current) return;
     const request = ++version.current;
+    const { log, logFailure } = currentVisit();
     try {
       const [active, recent] = await Promise.all([fetchActiveJourney(userId), fetchRecentJourneys(userId)]);
       if (owner.current !== userId || version.current !== request) return;
+      log('load_walk');
       setActiveJourney(active);
       setError(null);
       await syncReminders(active ? [...recent, active] : recent);
-    } catch {
-      if (owner.current === userId && version.current === request) setError('Could not load your walk. Check your connection and retry.');
+    } catch (err) {
+      if (owner.current !== userId || version.current !== request) return;
+      logFailure('load_walk', err);
+      setError('Could not load your walk. Check your connection and retry.');
     } finally {
       if (owner.current === userId && version.current === request) setLoading(false);
     }
@@ -95,19 +101,20 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     operation.current = true;
     version.current++;
     setIsBusy(true);
-    const { reportFailure, track } = currentVisit();
-    const startedAt = Date.now();
+    const { log, reportFailure, track, startedAt } = currentVisit();
+    const action = kind === 'start' ? 'start_walk' : 'end_walk';
     try {
       const journey = kind === 'start' ? await startWalk(userId, minutesAgo)
         : activeJourney ? await endWalk(activeJourney.id, userId) : null;
       if (owner.current !== userId || !journey) return;
+      log(action);
       track(kind === 'start' ? 'walk_started' : 'walk_ended', startedAt);
       setActiveJourney(journey.ended_at ? null : journey);
       setError(null);
       setLoading(false);
       await syncReminders([journey]);
     } catch (err) {
-      if (owner.current === userId) reportFailure(kind === 'start' ? 'start_walk' : 'end_walk', err);
+      if (owner.current === userId) reportFailure(action, err);
       throw err;
     } finally {
       operation.current = false;

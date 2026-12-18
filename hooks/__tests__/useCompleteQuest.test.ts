@@ -15,7 +15,7 @@ import { mockTelemetry } from '@/tests/telemetry';
 import { resetVisit } from '@/lib/telemetry';
 
 beforeEach(() => jest.resetAllMocks());
-const { request, events } = mockTelemetry();
+const { request, events, logs } = mockTelemetry();
 
 it('does not attribute an in-flight quest to the next visit', async () => {
   mockSync.mockImplementationOnce(async () => resetVisit());
@@ -40,6 +40,8 @@ it('records a completed quest without its contents even when telemetry is down',
     event: 'quest_completed', properties: { duration_ms: expect.any(Number) },
   });
   expect(JSON.stringify(payload)).not.toContain('private');
+  expect(logs()).toMatchObject([{ severityText: 'INFO', body: { stringValue: 'complete_quest succeeded' } }]);
+  expect(JSON.stringify(logs())).not.toContain('private');
   expect(mockEnqueue).not.toHaveBeenCalled();
 });
 
@@ -54,6 +56,7 @@ it('queues new completion photos with their caption and stable comment id', asyn
   expect(mockEnqueue).toHaveBeenCalledWith({ id: 'q1', type: 'complete_quest', payload: expect.objectContaining({ commentId: 'draft', body: 'Found it', userId: 'me' }) });
   expect(mockRefresh).toHaveBeenCalled();
   expect(events()).toMatchObject([{ event: 'quest_completion_queued' }]);
+  expect(logs()).toMatchObject([{ severityText: 'WARN', body: { stringValue: 'complete_quest queued' } }]);
 });
 
 it('does not claim an offline promotion has completed or queue another photo upload', async () => {
@@ -64,7 +67,8 @@ it('does not claim an offline promotion has completed or queue another photo upl
   expect(outcome).toBeNull();
   expect(result.current.error).toMatch(/reconnect/);
   expect(mockEnqueue).not.toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
+  expect(events()).toEqual([]);
+  expect(logs()).toMatchObject([{ severityText: 'WARN', body: { stringValue: 'complete_quest offline' } }]);
 });
 
 it('reports a rejected completion without copying the backend message', async () => {
@@ -74,4 +78,6 @@ it('reports a rejected completion without copying the backend message', async ()
   expect(result.current.error).toBe('private rejection');
   expect(events()).toMatchObject([{ event: '$exception', properties: { operation: 'complete_quest' } }]);
   expect(JSON.stringify(events())).not.toContain('private');
+  expect(logs()).toMatchObject([{ severityText: 'ERROR', body: { stringValue: 'complete_quest failed' } }]);
+  expect(JSON.stringify(logs())).not.toContain('private');
 });

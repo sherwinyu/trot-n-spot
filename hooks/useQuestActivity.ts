@@ -16,6 +16,7 @@ import {
 import { useNotifications } from '@/providers/NotificationProvider';
 import { QuestComment, QuestReaction, ReactionKind } from '@/types/database';
 import { savePhotoComment } from '@/lib/questPhotoComments';
+import { withOperationLog } from '@/lib/telemetry';
 
 // Comments and reactions for one quest. Online-only like quest edits: a
 // comment is a message to packmates, so it should only show as sent once
@@ -51,7 +52,7 @@ export function useQuestActivity(questId: string | undefined) {
     if (!questId || !user) return;
     const startedAt = writes.current;
     try {
-      const activity = await fetchQuestActivity(questId);
+      const activity = await withOperationLog('load_activity', () => fetchQuestActivity(questId));
       if (writes.current !== startedAt) return;
       setComments(activity.comments);
       setReactions(activity.reactions);
@@ -79,9 +80,9 @@ export function useQuestActivity(questId: string | undefined) {
       setError(null);
       writes.current++;
       try {
-        const saved = photo
-          ? await savePhotoComment({ commentId: photo.id, questId, userId: user.id, photoUri: photo.uri, body })
-          : await insertComment({ id: Crypto.randomUUID(), quest_id: questId, author_id: user.id, body: text! });
+        const saved = await withOperationLog('add_comment', () => photo
+          ? savePhotoComment({ commentId: photo.id, questId, userId: user.id, photoUri: photo.uri, body })
+          : insertComment({ id: Crypto.randomUUID(), quest_id: questId, author_id: user.id, body: text! }));
         setComments((prev) => (prev.some((c) => c.id === saved.id) ? prev : [...prev, saved]));
         return true;
       } catch (err) {
@@ -101,7 +102,7 @@ export function useQuestActivity(questId: string | undefined) {
       setError(null);
       writes.current++;
       try {
-        await deleteComment(comment.id);
+        await withOperationLog('delete_comment', () => deleteComment(comment.id));
         setComments((prev) => prev.filter((c) => c.id !== comment.id));
         return true;
       } catch (err) {
@@ -128,7 +129,7 @@ export function useQuestActivity(questId: string | undefined) {
       );
       reactionQueues.current.set(kind, request.catch(() => {}));
       try {
-        await request;
+        await withOperationLog('toggle_reaction', () => request);
       } catch (err) {
         // Undo just this tap; other taps may have landed meanwhile.
         setReactions((prev) =>
