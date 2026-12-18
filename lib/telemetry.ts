@@ -2,6 +2,18 @@ import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
+const product = 'trot_n_spot';
+
+function labels() {
+  const environment = process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT;
+  return {
+    product,
+    platform: Platform.OS,
+    environment: environment && ['development', 'preview', 'production', 'test'].includes(environment)
+      ? environment : 'unknown',
+  };
+}
+
 let visit: { id?: string; lastScreen?: string } = {};
 
 export function resetVisit() {
@@ -30,7 +42,7 @@ async function send(path: '/i/v0/e/' | '/i/v1/logs', payload: (id: string, token
   const region = process.env.EXPO_PUBLIC_POSTHOG_REGION;
   if (!token?.startsWith('phc_') || (region !== 'us' && region !== 'eu')) return;
 
-  visit.id ??= randomUUID();
+  visit.id ??= `${product}:${randomUUID()}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
@@ -59,7 +71,7 @@ function capture(event: string, properties: Record<string, unknown>) {
     properties: {
       $process_person_profile: false,
       $geoip_disable: true,
-      platform: Platform.OS,
+      ...labels(),
       app_version: Constants.expoConfig?.version,
       ...properties,
     },
@@ -92,7 +104,7 @@ function diagnostic(operation: Operation, outcome: keyof typeof severity, cause?
           timeUnixNano: `${Date.now()}000000`,
           ...severity[outcome],
           body: { stringValue: `${operation} ${outcome}` },
-          attributes: attributes({ operation, outcome, visit_id: id, ...(cause ? { cause } : {}) }),
+          attributes: attributes({ ...labels(), operation, outcome, visit_id: id, ...(cause ? { cause } : {}) }),
         }],
       }],
     }],
@@ -150,7 +162,7 @@ export function reportFailure(operation: Operation, error: unknown) {
   diagnostic(operation, 'failed', type);
   capture('$exception', {
     operation,
-    $exception_fingerprint: `${operation}:${type}`,
+    $exception_fingerprint: `${product}:${operation}:${type}`,
     $exception_list: [{
       type,
       value: `${operation} failed`,

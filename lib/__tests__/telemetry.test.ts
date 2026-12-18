@@ -1,10 +1,37 @@
 import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
 import { reportFailure, resetVisit, track, trackScreen } from '../telemetry';
 import { mockTelemetry } from '@/tests/telemetry';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'other-visit') }));
 
 const { request, events, logs } = mockTelemetry();
+
+afterEach(() => { delete process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT; });
+
+it('labels events, screens, exceptions and logs consistently in the shared project', () => {
+  process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT = 'preview';
+  const labels = { product: 'trot_n_spot', platform: Platform.OS, environment: 'preview' };
+  resetVisit();
+  track('walk_started');
+  trackScreen('(tabs)');
+  reportFailure('render', new Error('private'));
+  expect(events()).toMatchObject([
+    { event: 'walk_started', properties: labels },
+    { event: '$screen', properties: labels },
+    { event: '$exception', properties: labels },
+  ]);
+  expect(logs()[0].attributes).toEqual(expect.arrayContaining(
+    Object.entries(labels).map(([key, stringValue]) => ({ key, value: { stringValue } }))
+  ));
+});
+
+it('does not forward arbitrary environment labels or assume production', () => {
+  process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT = 'private@example.com';
+  reportFailure('load_quests', new Error());
+  expect(events()[0].properties.environment).toBe('unknown');
+  expect(JSON.stringify(request.mock.calls)).not.toContain('private@example.com');
+});
 
 it('sends correlated OTLP diagnostics without the original error or credentials in the body', () => {
   reportFailure('load_quests', { code: '42501', message: 'private@example.com', details: 'secret' });
@@ -39,17 +66,17 @@ it('groups sanitized exceptions by operation, not message, within an anonymous v
     credentials: 'omit', referrerPolicy: 'no-referrer', method: 'POST',
   }));
   const [opened, failure, next] = events();
-  expect(opened).toMatchObject({ event: 'app_opened', distinct_id: 'visit-one', timestamp: expect.any(String) });
+  expect(opened).toMatchObject({ event: 'app_opened', distinct_id: 'trot_n_spot:visit-one', timestamp: expect.any(String) });
   expect(failure).toMatchObject({
-    api_key: 'phc_test', distinct_id: 'visit-one', event: '$exception',
+    api_key: 'phc_test', distinct_id: 'trot_n_spot:visit-one', event: '$exception',
     properties: {
       $process_person_profile: false, $geoip_disable: true,
       $exception_list: [{ type: 'TypeError', value: 'render failed' }],
-      $exception_fingerprint: 'render:TypeError',
+      $exception_fingerprint: 'trot_n_spot:render:TypeError',
     },
   });
   expect(JSON.stringify(failure)).not.toMatch(/private|secret|sensitive|stack/i);
-  expect(next.distinct_id).toBe('visit-two');
+  expect(next.distinct_id).toBe('trot_n_spot:visit-two');
 });
 
 it('deduplicates the same screen only within one visit', () => {
