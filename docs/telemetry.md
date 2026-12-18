@@ -64,7 +64,7 @@ It has no request duration and does not imply an explicit sign-out request.
 | Google sign-in | `google_redirect` (web handoff only), `google_browser` (native round trip including user interaction), `google_exchange` (callback) |
 | Packs and walks | `create_pack`, `join_pack`, `leave_pack`, `load_walk`, `start_walk`, `end_walk` |
 | Feed and quest writes | `load_quests`, `create_quest`, `complete_quest`, `update_quest`, `delete_quest`, `replay_create_quest`, `replay_complete_quest` |
-| Conversation | `load_activity`, `add_comment`, `delete_comment`, `toggle_reaction` |
+| Conversation | `load_quest_activity`, `add_comment`, `delete_comment`, `toggle_reaction` |
 | Groceries | `upload_receipt` (outbox upload, not server processing) |
 | Failures only | `render`, `sync_reminders`, `sign_out` (explicit request) |
 
