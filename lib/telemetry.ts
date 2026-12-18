@@ -16,7 +16,8 @@ function labels() {
 
 let visit: { id?: string; lastScreen?: string } = {};
 
-export function resetVisit() {
+export function resetVisit(reason?: 'sign_out') {
+  if (reason === 'sign_out') diagnostic('sign_out', 'succeeded');
   visit = {};
 }
 

@@ -55,6 +55,8 @@ then filter by its `visit_id` and sort by time to see what worked before and
 after it. This is the same anonymous ID as the visit's analytics events, not
 an account ID. Check `service.version` to isolate a release. Timed operations
 include `duration_ms` (client wait, not walk length).
+A successful `sign_out` marks the session ending, including automatic sign-out;
+it has no request duration.
 
 | Area | Operations |
 | --- | --- |
