@@ -60,7 +60,8 @@ It has no request duration and does not imply an explicit sign-out request.
 
 | Area | Operations |
 | --- | --- |
-| Startup and auth | `load_session`, `load_account` (profile and packs), `email_sign_in`, `email_sign_up`, `google_authorize` (browser handoff), `google_exchange` (callback), `session` (ended) |
+| Startup and auth | `load_session`, `load_account` (profile and packs), `email_sign_in`, `email_sign_up`, `session` (ended) |
+| Google sign-in | `google_redirect` (web handoff only), `google_browser` (native round trip including user interaction), `google_exchange` (callback) |
 | Packs and walks | `create_pack`, `join_pack`, `leave_pack`, `load_walk`, `start_walk`, `end_walk` |
 | Feed and quest writes | `load_quests`, `create_quest`, `complete_quest`, `update_quest`, `delete_quest`, `replay_create_quest`, `replay_complete_quest` |
 | Conversation | `load_activity`, `add_comment`, `delete_comment`, `toggle_reaction` |

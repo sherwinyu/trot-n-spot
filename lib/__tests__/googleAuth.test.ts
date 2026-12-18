@@ -57,6 +57,24 @@ it('does not overwrite the verifier when sign-in is tapped twice', async () => {
 
 describe('Google sign-in diagnostics', () => {
   const { logs, events } = mockTelemetry();
+  it('only measures the handoff, not the browser round trip', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    const original = Object.getOwnPropertyDescriptor(window, 'location');
+    const assign = jest.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { origin: 'https://trot.example', assign } });
+    try {
+      expect(getGoogleRedirectUrl()).toBe('https://trot.example/auth/callback');
+      await signInWithGoogle();
+      expect(assign).toHaveBeenCalledWith(authorizeUrl);
+      expect(logs().map(record => record.body.stringValue)).toEqual(['google_redirect succeeded']);
+      expect(browser).not.toHaveBeenCalled();
+      expect(exchange).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(window, 'location', original);
+      else Reflect.deleteProperty(window, 'location');
+    }
+  });
+
   it('exchanges and logs a callback only once when both router and browser deliver it', async () => {
     const code = freshCode();
     await Promise.all([completeGoogleSignIn({ code }), completeGoogleSignIn({ code })]);
@@ -72,7 +90,7 @@ describe('Google sign-in diagnostics', () => {
     exchange.mockResolvedValue({ data: { session: null }, error: { message: 'private' } } as any);
     await expect(signInWithGoogle()).rejects.toThrow('Could not finish');
     expect(logs().map(record => record.body.stringValue)).toEqual([
-      'google_authorize succeeded', 'google_exchange failed',
+      'google_browser succeeded', 'google_exchange failed',
     ]);
     expect(events()).toEqual([]);
     expect(JSON.stringify(logs())).not.toMatch(/single-use|project.supabase|private|quest:\/\//);
@@ -124,21 +142,4 @@ it('refuses a plain PKCE challenge instead of opening an insecure flow', async (
   authorize.mockResolvedValue({ data: { provider: 'google', url: authorizeUrl.replace('s256', 'plain') }, error: null });
   await expect(signInWithGoogle()).rejects.toThrow('Secure Google sign-in is unavailable');
   expect(browser).not.toHaveBeenCalled();
-});
-
-it('uses a full-page web redirect and finishes on the current origin', async () => {
-  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
-  const original = Object.getOwnPropertyDescriptor(window, 'location');
-  const assign = jest.fn();
-  Object.defineProperty(window, 'location', { configurable: true, value: { origin: 'https://trot.example', assign } });
-  try {
-    expect(getGoogleRedirectUrl()).toBe('https://trot.example/auth/callback');
-    await signInWithGoogle();
-    expect(assign).toHaveBeenCalledWith(authorizeUrl);
-    expect(browser).not.toHaveBeenCalled();
-    expect(exchange).not.toHaveBeenCalled();
-  } finally {
-    if (original) Object.defineProperty(window, 'location', original);
-    else Reflect.deleteProperty(window, 'location');
-  }
 });
