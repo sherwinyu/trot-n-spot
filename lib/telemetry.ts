@@ -172,7 +172,7 @@ type ExceptionOperation = ReplayOperation | 'render' | 'create_quest' | 'complet
 type Operation = ExceptionOperation | 'load_walk' | 'sync_reminders' | 'leave_pack'
   | 'load_session' | 'load_account' | 'sign_out' | 'upload_receipt'
   | 'google_redirect' | 'google_browser' | 'google_exchange' | 'email_sign_in' | 'email_sign_up'
-  | 'update_quest' | 'delete_quest' | 'load_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
+  | 'update_quest' | 'delete_quest' | 'load_quest_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
 
 // Use only for actions where a resolved promise always means success.
 export async function withOperationLog<T>(operation: Operation, action: () => Promise<T>): Promise<T> {

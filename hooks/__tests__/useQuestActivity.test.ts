@@ -44,7 +44,7 @@ describe('activity diagnostics', () => {
     });
     expect(events()).toEqual([]);
     expect(logs().map(record => record.body.stringValue)).toEqual([
-      'load_activity succeeded', 'add_comment failed', 'add_comment succeeded',
+      'load_quest_activity succeeded', 'add_comment failed', 'add_comment succeeded',
     ]);
     expect(JSON.stringify(logs())).not.toContain('private');
   });

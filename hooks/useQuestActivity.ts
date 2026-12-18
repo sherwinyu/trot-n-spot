@@ -52,7 +52,7 @@ export function useQuestActivity(questId: string | undefined) {
     if (!questId || !user) return;
     const startedAt = writes.current;
     try {
-      const activity = await withOperationLog('load_activity', () => fetchQuestActivity(questId));
+      const activity = await withOperationLog('load_quest_activity', () => fetchQuestActivity(questId));
       if (writes.current !== startedAt) return;
       setComments(activity.comments);
       setReactions(activity.reactions);
