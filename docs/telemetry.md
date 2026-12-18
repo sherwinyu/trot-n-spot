@@ -10,15 +10,18 @@ events. No collector to run or second vendor to configure.
 
 ## Activation (off by default)
 
-1. For an approved test, create a free project without a payment method.
-   In project settings, enable IP address discard and verify the region.
+1. For an approved test in the shared project, verify the region and IP
+   discard policy with its owners; do not change settings for other products.
    Review [data collection](https://posthog.com/docs/privacy/data-collection),
    consent and store disclosures before any real-user rollout.
 2. In a local, synthetic-data environment set `EXPO_PUBLIC_POSTHOG_TOKEN` to
    the **public project token** (`phc_…`, never a personal or secret key) and
    `EXPO_PUBLIC_POSTHOG_REGION` to `us` or `eu`. Restart Metro. Expo embeds
    these in the JS bundle; each build/update needs its own configuration.
-   Clearing either variable and rebundling disables collection. No release
+   Set `EXPO_PUBLIC_POSTHOG_ENVIRONMENT` to `development`, `preview`, `production`
+   or `test` to label the build. Missing or invalid labels become `unknown`.
+   This label never enables collection.
+   Clearing the token or region and rebundling disables collection. No release
    profile enables this by default.
 3. Check Activity while opening the app, starting a walk and creating a quest
    with a test account. Inspect the properties before enabling anything else.
@@ -26,6 +29,13 @@ events. No collector to run or second vendor to configure.
    `npx jest --runInBand telemetry useCompleteQuest useJourney offline`.
 
 ## What to measure
+
+In the shared project, filter **every** funnel step, trend, exception and log
+by `product = trot_n_spot`. Keep `platform` and `environment` as separate
+filters. Oryoki uses `product = oryoki` across platforms. Treat untagged
+history as unknown, never infer the product from a platform or event name.
+Visit IDs and error fingerprints start with `trot_n_spot:`; never identify
+or alias visits across products. Logs carry these labels as record attributes.
 
 | Question | PostHog view |
 | --- | --- |
