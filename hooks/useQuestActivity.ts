@@ -52,7 +52,7 @@ export function useQuestActivity(questId: string | undefined) {
     if (!questId || !user) return;
     const startedAt = writes.current;
     try {
-      const activity = await withOperationLog('load_quest_activity', () => fetchQuestActivity(questId));
+      const activity = await withOperationLog('load_quest_activity', () => fetchQuestActivity(questId), isNetworkError);
       if (writes.current !== startedAt) return;
       setComments(activity.comments);
       setReactions(activity.reactions);
@@ -82,7 +82,7 @@ export function useQuestActivity(questId: string | undefined) {
       try {
         const saved = await withOperationLog('add_comment', () => photo
           ? savePhotoComment({ commentId: photo.id, questId, userId: user.id, photoUri: photo.uri, body })
-          : insertComment({ id: Crypto.randomUUID(), quest_id: questId, author_id: user.id, body: text! }));
+          : insertComment({ id: Crypto.randomUUID(), quest_id: questId, author_id: user.id, body: text! }), isNetworkError);
         setComments((prev) => (prev.some((c) => c.id === saved.id) ? prev : [...prev, saved]));
         return true;
       } catch (err) {
@@ -102,7 +102,7 @@ export function useQuestActivity(questId: string | undefined) {
       setError(null);
       writes.current++;
       try {
-        await withOperationLog('delete_comment', () => deleteComment(comment.id));
+        await withOperationLog('delete_comment', () => deleteComment(comment.id), isNetworkError);
         setComments((prev) => prev.filter((c) => c.id !== comment.id));
         return true;
       } catch (err) {
@@ -129,7 +129,7 @@ export function useQuestActivity(questId: string | undefined) {
       );
       reactionQueues.current.set(kind, request.catch(() => {}));
       try {
-        await withOperationLog('toggle_reaction', () => request);
+        await withOperationLog('toggle_reaction', () => request, isNetworkError);
       } catch (err) {
         // Undo just this tap; other taps may have landed meanwhile.
         setReactions((prev) =>

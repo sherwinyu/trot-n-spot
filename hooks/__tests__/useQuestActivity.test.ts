@@ -33,6 +33,25 @@ beforeEach(() => {
 
 describe('activity diagnostics', () => {
   const { events, logs } = mockTelemetry();
+  it('reports lost connectivity as offline for reads and writes', async () => {
+    const network = new Error('Network request failed');
+    mockFetch.mockRejectedValueOnce(network);
+    mockInsertComment.mockRejectedValueOnce(network);
+    mockDeleteComment.mockRejectedValueOnce(network);
+    mockInsertReaction.mockRejectedValueOnce(network);
+    const { result } = renderHook(() => useQuestActivity('q1'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.addComment('private');
+      await result.current.removeComment({ ...existing, author_id: 'me' });
+      await result.current.toggleReaction('love');
+    });
+    expect(logs().map(record => record.body.stringValue)).toEqual([
+      'load_quest_activity offline', 'add_comment offline', 'delete_comment offline', 'toggle_reaction offline',
+    ]);
+    expect(events()).toEqual([]);
+  });
+
   it('logs a rejection and successful retry without comment data or analytics', async () => {
     mockInsertComment.mockRejectedValueOnce({ code: '42501', message: 'private details' })
       .mockResolvedValueOnce(existing);
