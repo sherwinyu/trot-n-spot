@@ -171,7 +171,7 @@ type ExceptionOperation = ReplayOperation | 'render' | 'create_quest' | 'complet
   | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_quests';
 type Operation = ExceptionOperation | 'load_walk' | 'sync_reminders' | 'leave_pack'
   | 'load_session' | 'load_account' | 'sign_out' | 'upload_receipt'
-  | 'google_authorize' | 'google_exchange' | 'email_sign_in' | 'email_sign_up'
+  | 'google_redirect' | 'google_browser' | 'google_exchange' | 'email_sign_in' | 'email_sign_up'
   | 'update_quest' | 'delete_quest' | 'load_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
 
 // Use only for actions where a resolved promise always means success.

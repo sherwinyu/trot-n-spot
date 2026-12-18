@@ -89,14 +89,15 @@ async function authorizeGoogle(): Promise<CallbackParams | 'cancelled' | 'redire
 
 async function performGoogleSignIn(): Promise<void> {
   const { log, logFailure } = currentVisit();
+  const operation = Platform.OS === 'web' ? 'google_redirect' : 'google_browser';
   let result;
   try {
     result = await authorizeGoogle();
   } catch (err) {
-    logFailure('google_authorize', err);
+    logFailure(operation, err);
     throw err;
   }
-  log('google_authorize', result === 'cancelled' ? 'cancelled' : 'succeeded');
+  log(operation, result === 'cancelled' ? 'cancelled' : 'succeeded');
   if (typeof result !== 'string') await completeGoogleSignIn(result);
 }
 
