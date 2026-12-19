@@ -48,8 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sharing, setSharingState] = useState(false);
   const account = useRef<string | undefined>(undefined);
   const setSharing = useCallback((enabled: boolean) => {
-    shareDiagnostics(enabled ? supabase.functions : undefined);
-    setSharingState(enabled);
+    setSharingState(shareDiagnostics(enabled ? supabase.functions : undefined));
   }, []);
   const publishSession = useCallback((next: Session | null) => {
     if (account.current !== next?.user.id) setSharing(false);

@@ -19,7 +19,7 @@ function setup(build: string) {
 
 it('requires an explicitly enabled build and visit', async () => {
   const { shareDiagnostics, operationLog } = setup('');
-  shareDiagnostics(transport);
+  expect(shareDiagnostics(transport)).toBe(false);
   operationLog('start_walk')('succeeded');
   await tick();
   expect(mockInvoke).not.toHaveBeenCalled();
@@ -28,13 +28,13 @@ it('requires an explicitly enabled build and visit', async () => {
 it('drops earlier work across consent changes and cancels pending sends', async () => {
   const { shareDiagnostics, operationLog } = setup('test');
   const disabled = operationLog('start_walk');
-  shareDiagnostics(transport);
+  expect(shareDiagnostics(transport)).toBe(true);
   disabled('succeeded');
   const previous = operationLog('end_walk');
   mockInvoke.mockImplementationOnce((_, { signal }) => new Promise(resolve => signal.addEventListener('abort', resolve)));
   operationLog('create_quest')('failed', { code: '23505', message: 'private', stack: 'file://private' });
   await tick();
-  shareDiagnostics();
+  expect(shareDiagnostics()).toBe(false);
   shareDiagnostics(transport);
   previous('succeeded');
   await tick();
