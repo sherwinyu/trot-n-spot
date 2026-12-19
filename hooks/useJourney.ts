@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { Journey } from '@/types/database';
+import { operationLog } from '@/lib/telemetry';
 
 export function useJourney() {
   const { user } = useAuth();
@@ -13,7 +14,8 @@ export function useJourney() {
   const fetchActiveJourney = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const { data } = await supabase
+    const log = operationLog('load_walk');
+    const { data, error } = await supabase
       .from('journeys')
       .select('*')
       .eq('user_id', user.id)
@@ -22,6 +24,7 @@ export function useJourney() {
       .limit(1)
       .maybeSingle();
 
+    log(error ? 'failed' : 'succeeded', error);
     setActiveJourney(data as Journey | null);
     setLoading(false);
   }, [user]);
@@ -52,17 +55,20 @@ export function useJourney() {
 
   const startJourney = useCallback(async () => {
     if (!user) return;
+    const log = operationLog('start_walk');
     const { data, error } = await supabase
       .from('journeys')
       .insert({ user_id: user.id })
       .select()
       .single();
 
+    log(!error && data ? 'succeeded' : 'failed', error);
     if (!error && data) setActiveJourney(data as Journey);
   }, [user]);
 
   const endJourney = useCallback(async () => {
     if (!activeJourney) return;
+    const log = operationLog('end_walk');
     const { data, error } = await supabase
       .from('journeys')
       .update({ ended_at: new Date().toISOString() })
@@ -70,6 +76,7 @@ export function useJourney() {
       .select()
       .single();
 
+    log(error ? 'failed' : 'succeeded', error);
     if (!error) {
       setActiveJourney(null);
       setJourneyDuration(0);

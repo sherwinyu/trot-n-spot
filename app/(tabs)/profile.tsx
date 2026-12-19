@@ -1,4 +1,4 @@
-import { StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { ScrollView, StyleSheet, Switch, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -7,9 +7,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useJourney } from '@/hooks/useJourney';
 import { confirm } from '@/lib/notify';
 import { formatTimer } from '@/lib/format';
+import { diagnosticsAvailable } from '@/lib/telemetry';
 
 export default function ProfileScreen() {
-  const { profile, packs, signOut } = useAuth();
+  const { profile, packs, signOut, sharing, setSharing } = useAuth();
   const { activeJourney, startJourney, endJourney, journeyDuration } = useJourney();
   const router = useRouter();
   const c = Colors[useColorScheme() ?? 'light'];
@@ -19,7 +20,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.profileSection}>
         {profile?.avatar_url && (
           <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
@@ -51,18 +52,34 @@ export default function ProfileScreen() {
         )}
       </View>
 
+      {diagnosticsAvailable && (
+        <View style={[styles.diagnostics, { backgroundColor: c.card }]}>
+          <View style={styles.heading}>
+            <Text style={styles.label}>Share diagnostics</Text>
+            <Switch accessibilityLabel="Share diagnostics" value={sharing} onValueChange={setSharing} />
+          </View>
+          <Text style={styles.description}>
+            Share actions, timings and errors with PostHog through our server for this visit.
+            No photos, location, account ID or device IP go to PostHog. Turn off anytime.
+          </Text>
+        </View>
+      )}
       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
         <Text style={styles.signOutText}>Sign Out</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     padding: 24,
   },
+  diagnostics: { borderRadius: 16, padding: 16, marginBottom: 16 },
+  heading: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'transparent' },
+  label: { flex: 1, fontWeight: '600', fontSize: 16 },
+  description: { fontSize: 14, lineHeight: 20, marginTop: 8 },
   profileSection: {
     alignItems: 'center',
     marginBottom: 32,

@@ -5,6 +5,7 @@ import { useSync } from '@/providers/SyncProvider';
 import { getCurrentLocation } from '@/lib/location';
 import { syncCreateQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
+import { operationLog } from '@/lib/telemetry';
 import { Quest } from '@/types/database';
 import { getPhotoVariantPaths } from '@/lib/photoVariants';
 
@@ -43,6 +44,7 @@ export function useCreateQuest() {
     const mode: 'targeted' | 'open' = assigneeId ? 'targeted' : 'open';
 
     setLoading(true);
+    const log = operationLog('create_quest');
     setError(null);
 
     try {
@@ -93,14 +95,17 @@ export function useCreateQuest() {
 
       try {
         await syncCreateQuest(payload);
+        log('succeeded');
         return { quest, queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'create_quest', payload });
         await refreshPendingCount();
+        log('queued');
         return { quest, queued: true };
       }
     } catch (err: any) {
+      log('failed', err);
       setError(err.message ?? 'Failed to create quest');
       return null;
     } finally {

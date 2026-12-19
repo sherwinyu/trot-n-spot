@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useSync } from '@/providers/SyncProvider';
 import { syncCompleteQuest } from '@/lib/sync';
 import { enqueue, isNetworkError } from '@/lib/offline';
+import { operationLog } from '@/lib/telemetry';
 
 export function useCompleteQuest() {
   const { user } = useAuth();
@@ -25,6 +26,7 @@ export function useCompleteQuest() {
     }
 
     setLoading(true);
+    const log = operationLog('complete_quest');
     setError(null);
 
     try {
@@ -38,14 +40,17 @@ export function useCompleteQuest() {
 
       try {
         await syncCompleteQuest(payload);
+        log('succeeded');
         return { queued: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueue({ id: questId, type: 'complete_quest', payload });
         await refreshPendingCount();
+        log('queued');
         return { queued: true };
       }
     } catch (err: any) {
+      log('failed', err);
       setError(err.message ?? 'Failed to complete quest');
       return null;
     } finally {
