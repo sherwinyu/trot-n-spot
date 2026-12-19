@@ -1,6 +1,6 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { ErrorBoundary as RouterErrorBoundary, ErrorBoundaryProps, Slot, useRouter, useSegments } from 'expo-router';
+import { Slot, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,12 +13,9 @@ import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { SyncProvider } from '@/providers/SyncProvider';
 import { NotificationProvider } from '@/providers/NotificationProvider';
 import { JourneyProvider } from '@/providers/JourneyProvider';
-import { reportFailure, track, trackScreen } from '@/lib/telemetry';
+import { track, trackScreen } from '@/lib/telemetry';
 
-export function ErrorBoundary(props: ErrorBoundaryProps) {
-  useEffect(() => reportFailure('render', props.error), [props.error]);
-  return <RouterErrorBoundary {...props} />;
-}
+export { ErrorBoundary } from '@/components/RouteErrorBoundary';
 
 // expo-router's initial deep-link resolver can call setState on a component
 // that unmounted during the first navigation, emitting a benign dev-only
