@@ -144,8 +144,8 @@ export default function ProfileScreen() {
             <Switch accessibilityLabel="Share diagnostics" value={sharing} onValueChange={setSharing} />
           </View>
           <Text style={styles.helpText}>
-            Share action names, timings and error categories with PostHog through our server
-            for this visit. No photos, location, account ID or device IP go to PostHog.
+            Send action names, timings and error categories directly to PostHog for this visit.
+            PostHog can see your IP address. We don’t send photos, GPS coordinates or account IDs.
             Turn off anytime.
           </Text>
         </View>

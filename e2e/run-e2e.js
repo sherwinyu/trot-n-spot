@@ -78,9 +78,13 @@ async function newUserPage(browser, dialogs) {
   });
   const page = await context.newPage();
   if (diagnostics) {
-    await page.route('**/functions/v1/trot-telemetry', async route => {
-      if (route.request().method() === 'POST') records.push(route.request().postDataJSON());
-      // The entire two-user flow must still work if the relay is at its cap.
+    await page.route('https://*.i.posthog.com/**', async route => {
+      const request = route.request();
+      if (request.method() === 'POST') {
+        check('only direct logs', request.url() === 'https://us.i.posthog.com/i/v1/logs');
+        if (request.url().endsWith('/i/v1/logs')) records.push(logAttributes(request));
+      }
+      // The entire two-user flow must still work if PostHog rejects every log.
       await route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' } });
     });
   }
@@ -91,11 +95,16 @@ async function newUserPage(browser, dialogs) {
   return { context, page };
 }
 
-function waitForQuotaDenial(page, operation) {
+function logAttributes(request) {
+  const record = request.postDataJSON().resourceLogs[0].scopeLogs[0].logRecords[0];
+  return Object.fromEntries(record.attributes.map(({ key, value }) => [key, value.stringValue ?? value.intValue]));
+}
+
+function waitForRejectedLog(page, operation) {
   return page.waitForResponse(response => {
     const request = response.request();
-    return response.status() === 429 && request.url().endsWith('/functions/v1/trot-telemetry') &&
-      request.method() === 'POST' && request.postDataJSON().operation === operation;
+    return response.status() === 429 && request.url().endsWith('/i/v1/logs') &&
+      request.method() === 'POST' && logAttributes(request).operation === operation;
   });
 }
 
@@ -135,7 +144,11 @@ async function main() {
   });
   const expo = spawn('npx', ['expo', 'start', '--web', '--port', '8081'], {
     cwd: ROOT,
-    env: { ...process.env, CI: '1', BROWSER: 'none', EXPO_NO_TELEMETRY: '1' },
+    env: {
+      ...process.env, CI: '1', BROWSER: 'none', EXPO_NO_TELEMETRY: '1',
+      EXPO_PUBLIC_POSTHOG_TOKEN: diagnostics ? 'phc_test' : '',
+      EXPO_PUBLIC_POSTHOG_REGION: 'us',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
@@ -332,7 +345,7 @@ async function main() {
     console.log('== Sherwin ends the walk');
     await pageA.getByText('Profile').last().click();
     await Promise.all([
-      diagnostics && waitForQuotaDenial(pageA, 'end_walk'),
+      diagnostics && waitForRejectedLog(pageA, 'end_walk'),
       pageA.getByText('End Walk').click(),
     ]);
     await pageA.getByText('Start Walk').waitFor({ timeout: 10000 });
@@ -341,8 +354,8 @@ async function main() {
       await pageA.getByText('Manage Packs').click();
       await pageA.getByPlaceholder(/Oak St Dog Walkers/).fill('Quota test pack');
       await Promise.all([
-        waitForQuotaDenial(pageA, 'create_pack'),
-        waitForQuotaDenial(pageA, 'load_account'),
+        waitForRejectedLog(pageA, 'create_pack'),
+        waitForRejectedLog(pageA, 'load_account'),
         pageA.getByText('Create Pack', { exact: true }).click(),
       ]);
       await pageA.getByText('Quota test pack', { exact: true }).waitFor();
@@ -353,9 +366,12 @@ async function main() {
       check('walk and creation captured', ['start_walk', 'end_walk', 'create_quest'].every(op => operations.includes(op)));
       check('no retry after quota rejection', operations.filter(op => op === 'create_quest').length === 1);
       check('second player did not opt in', !operations.includes('complete_quest'));
-      check('one anonymous visit', new Set(records.map(r => r.visit)).size === 1);
+      check('one anonymous visit', new Set(records.map(r => r.visit_id)).size === 1 &&
+        records.every(r => r.visit_id.startsWith('trot_n_spot:')));
+      check('shared project labels', records.every(r =>
+        r.product === 'trot_n_spot' && r.platform === 'web' && r.environment === 'test'));
       check('only diagnostic fields', records.every(r => Object.keys(r).every(k =>
-        ['build', 'platform', 'visit', 'operation', 'outcome', 'duration_ms', 'cause'].includes(k))));
+        ['product', 'environment', 'platform', 'visit_id', 'operation', 'outcome', 'duration_ms', 'cause'].includes(k))));
       await pageA.getByLabel('Share diagnostics').click();
       await pageA.getByText('Start Walk').click();
       await pageA.getByText('End Walk').waitFor();

@@ -2,16 +2,15 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => 'anonymous-visit' }));
 jest.mock('expo-constants', () => ({}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
-const invoke = jest.fn().mockResolvedValue({});
-const direct = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('unexpected direct request'));
+const direct = jest.spyOn(global, 'fetch').mockResolvedValue({ status: 204 } as Response);
 const originalDev = __DEV__;
 const originalEnv = process.env;
 
-function setup(build: string, platform = 'android') {
+function setup(build: string, platform = 'android', token = 'phc_test', region = 'us') {
   Object.assign(global, { __DEV__: false });
   process.env = {
     ...originalEnv, EXPO_PUBLIC_TELEMETRY_ENVIRONMENT: build,
-    EXPO_PUBLIC_POSTHOG_TOKEN: 'phc_test', EXPO_PUBLIC_POSTHOG_REGION: 'us',
+    EXPO_PUBLIC_POSTHOG_TOKEN: token, EXPO_PUBLIC_POSTHOG_REGION: region,
   };
   require('react-native').Platform.OS = platform;
   return require('../telemetry') as typeof import('../telemetry');
@@ -25,56 +24,71 @@ afterEach(() => {
 });
 afterAll(() => direct.mockRestore());
 
-it.each([['', 'android'], ['test', 'android'], ['production', 'ios']])(
-  'stays silent on unsupported release build %s / %s', (build, platform) => {
-    const telemetry = setup(build, platform);
-    expect(telemetry.shareDiagnostics({ invoke })).toBe(false);
+it.each([
+  ['', 'android', 'phc_test', 'us'], ['test', 'android', 'phc_test', 'us'],
+  ['production', 'ios', 'phc_test', 'us'], ['production', 'web', 'phc_test', 'us'],
+  ['production', 'android', '', 'us'], ['production', 'android', 'phx_invalid', 'us'],
+  ['production', 'android', 'phc_test', 'invalid'],
+])(
+  'stays silent on unsupported release configuration %s / %s', (build, platform, token, region) => {
+    const telemetry = setup(build, platform, token, region);
+    expect(telemetry.shareDiagnostics(true)).toBe(false);
     telemetry.currentVisit().log('load_account');
     telemetry.track('app_opened');
-    expect(invoke).not.toHaveBeenCalled();
     expect(direct).not.toHaveBeenCalled();
   },
 );
 
-it('only relays opted-in Android operations, never events, content or pre-login work', () => {
+it('only sends opted-in Android logs, never events, content or pre-login work', () => {
   const telemetry = setup('production');
   const before = telemetry.currentVisit();
   before.log('load_quests');
-  expect(telemetry.shareDiagnostics({ invoke })).toBe(true);
+  expect(telemetry.shareDiagnostics(true)).toBe(true);
   before.log('start_walk');
   telemetry.trackScreen('(tabs)');
   telemetry.track('walk_started');
   telemetry.currentVisit().log('email_sign_in');
+  telemetry.currentVisit().log('private' as never);
+  telemetry.currentVisit().log('load_account', 'private' as never);
   telemetry.currentVisit().logFailure('add_comment', { code: '23505', message: 'private' });
-  expect(invoke).toHaveBeenCalledTimes(1);
-  expect(invoke.mock.calls[0][0]).toBe('trot-telemetry');
-  expect(invoke.mock.calls[0][1].body).toEqual({
-    visit: 'anonymous-visit', build: 'production', platform: 'android', operation: 'add_comment',
-    outcome: 'failed', cause: 'conflict', duration_ms: expect.any(Number),
+  telemetry.reportFailure('render', new TypeError('private'));
+  expect(direct).toHaveBeenCalledTimes(2);
+  for (const [url, init] of direct.mock.calls) {
+    expect(url).toBe('https://us.i.posthog.com/i/v1/logs');
+    expect(init).toMatchObject({
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { Authorization: 'Bearer phc_test', 'Content-Type': 'application/json' },
+    });
+    expect(init?.body).not.toMatch(/private|phc_test|distinct_id|exception_list/);
+  }
+  const record = JSON.parse(String(direct.mock.calls[0][1]?.body)).resourceLogs[0].scopeLogs[0].logRecords[0];
+  expect(record.body.stringValue).toBe('add_comment failed');
+  expect(Object.fromEntries(record.attributes.map(({ key, value }: { key: string; value: Record<string, string> }) =>
+    [key, value.stringValue ?? value.intValue]))).toEqual({
+    product: 'trot_n_spot', visit_id: 'trot_n_spot:anonymous-visit', environment: 'production',
+    platform: 'android', operation: 'add_comment', outcome: 'failed', cause: 'conflict',
+    duration_ms: expect.stringMatching(/^\d+$/),
   });
-  expect(direct).not.toHaveBeenCalled();
 });
 
 it('aborts pending calls on revocation and never transfers work to the next visit', () => {
   const telemetry = setup('production');
-  telemetry.shareDiagnostics({ invoke });
+  telemetry.shareDiagnostics(true);
   const pending = telemetry.currentVisit();
   pending.log('start_walk');
-  telemetry.shareDiagnostics();
-  expect(invoke.mock.calls[0][1].signal.aborted).toBe(true);
-  telemetry.shareDiagnostics({ invoke });
+  telemetry.shareDiagnostics(false);
+  expect(direct.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  telemetry.shareDiagnostics(true);
   pending.log('end_walk');
   telemetry.resetVisit('session_ended');
   telemetry.currentVisit().log('load_account');
-  expect(invoke).toHaveBeenCalledTimes(1);
-  expect(direct).not.toHaveBeenCalled();
+  expect(direct).toHaveBeenCalledTimes(1);
 });
 
-it('ignores relay failures without blocking the action or retrying', async () => {
+it('ignores network failures without blocking the action or retrying', async () => {
   const telemetry = setup('production');
-  telemetry.shareDiagnostics({ invoke });
-  invoke.mockRejectedValueOnce(new Error('unavailable'));
+  telemetry.shareDiagnostics(true);
+  direct.mockRejectedValueOnce(new Error('unavailable'));
   await expect(telemetry.withOperationLog('start_walk', async () => 42)).resolves.toBe(42);
-  expect(invoke).toHaveBeenCalledTimes(1);
-  expect(direct).not.toHaveBeenCalled();
+  expect(direct).toHaveBeenCalledTimes(1);
 });

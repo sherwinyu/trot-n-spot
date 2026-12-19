@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sharing, setSharingState] = useState(false);
   const setSharing = useCallback((enabled: boolean) => {
     if (!user || user.id !== previousUser.current) return;
-    setSharingState(shareDiagnostics(enabled ? supabase.functions : undefined));
+    setSharingState(shareDiagnostics(enabled));
   }, [user]);
 
   // React can batch sign-out and sign-in into one render.
