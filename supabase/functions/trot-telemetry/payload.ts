@@ -1,6 +1,12 @@
 // One small, closed vocabulary shared by the app and the relay. Never forward
 // the inbound request, its headers, or user-provided strings to PostHog.
-const successEvents = {
+const operations = [
+  'load_account', 'load_walk', 'load_quests', 'leave_pack', 'sign_out',
+  'start_walk', 'end_walk', 'create_pack', 'join_pack', 'create_quest',
+  'complete_quest', 'replay_create_quest', 'replay_complete_quest',
+] as const;
+export type Operation = typeof operations[number];
+const successEvents: Partial<Record<Operation, string>> = {
   start_walk: 'walk_started',
   end_walk: 'walk_ended',
   create_pack: 'pack_created',
@@ -9,12 +15,10 @@ const successEvents = {
   complete_quest: 'quest_completed',
   replay_create_quest: 'quest_creation_synced',
   replay_complete_quest: 'quest_completion_synced',
-} as const;
-const operations = ['load_account', 'load_walk', 'load_quests', 'leave_pack', 'sign_out'] as const;
+};
 const outcomes = ['succeeded', 'failed', 'queued', 'synced', 'deferred', 'rejected'] as const;
 const causes = ['network', 'permission_denied', 'conflict', 'missing_reference', 'unexpected_row_count', 'error'] as const;
 
-export type Operation = keyof typeof successEvents | typeof operations[number];
 export type Outcome = typeof outcomes[number];
 export type Cause = typeof causes[number];
 
@@ -28,7 +32,7 @@ export function payloads(input: unknown, environment: string) {
   if (environment !== 'production' && environment !== 'test') return null;
   if (build !== environment || (platform !== 'android' && !(platform === 'web' && environment === 'test'))) return null;
   if (typeof visit !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(visit)) return null;
-  if (typeof operation !== 'string' || ![...operations, ...Object.keys(successEvents)].includes(operation)) return null;
+  if (!operations.some(value => value === operation) || typeof operation !== 'string') return null;
   if (!outcomes.some(value => value === outcome) || typeof outcome !== 'string') return null;
   if (cause !== undefined && (!causes.some(value => value === cause) || typeof cause !== 'string')) return null;
   if (typeof duration_ms !== 'number' || !Number.isSafeInteger(duration_ms) || duration_ms < 0 || duration_ms > 3600000) return null;
@@ -59,7 +63,7 @@ export function payloads(input: unknown, environment: string) {
   const event = outcome === 'queued'
     ? (operation === 'create_quest' ? 'quest_creation_queued' : operation === 'complete_quest' ? 'quest_completion_queued' : null)
     : outcome === (operation.startsWith('replay_') ? 'synced' : 'succeeded')
-      ? successEvents[operation as keyof typeof successEvents] : null;
+      ? successEvents[operation as Operation] : null;
   return {
     log,
     event: event ? {
