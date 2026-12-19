@@ -26,6 +26,7 @@ async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 
       assert.equal(init?.body, '{}');
       assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer private');
       if (quota === 'timeout') throw new Error('timeout');
+      if (quota === 'missing') return new Response(null, { status: 404 });
       return Response.json(quota);
     }
     assert.equal(init?.redirect, 'error');
@@ -38,10 +39,20 @@ async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 
 }
 
 Deno.test('a full or unavailable budget suppresses both logs and optional events', async () => {
-  for (const quota of [false, null, 'true', 'timeout']) {
+  for (const quota of [false, null, 'true', 'timeout', 'missing']) {
     const result = await exercise({}, { events: true }, 200, 200, quota);
     assert.deepEqual(result, { status: quota === false ? 429 : 503, sent: [] });
   }
+});
+
+Deno.test('longest diagnostic fields fit the 1 KiB log budget', async () => {
+  const { status, sent } = await exercise({
+    operation: 'replay_complete_quest', outcome: 'succeeded',
+    cause: 'unexpected_row_count', duration_ms: 3600000,
+  });
+  assert.equal(status, 204);
+  assert.equal(sent.length, 1);
+  assert.ok(new TextEncoder().encode(sent[0].body).length <= 1024);
 });
 
 Deno.test('logging only by default, even for a product milestone', async () => {
