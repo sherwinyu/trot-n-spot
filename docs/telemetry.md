@@ -11,17 +11,17 @@ events. No collector to run or second vendor to configure.
 ## Android production (off by default)
 
 Follow the [release and rollback guide](diagnostics-release.md). Only signed-in
-visits that opt in under Profile can emit logs through the authenticated
-Trot relay. No direct PostHog connection, analytics, screen or exception
-events in release builds. Filter Logs by service, product, platform,
+visits that opt in under Profile can send logs directly to PostHog. PostHog
+can see the device IP. No analytics, screen or exception events in release
+builds. Filter Logs by service, product, platform,
 environment and visit ID. Pre-login activity, session termination and work
-started before consent are excluded. The relay does not send app version.
+started before consent are excluded. There is no Supabase logging deployment.
 
 ## Synthetic development only (off by default)
 
 The rest of this guide describes direct capture with synthetic data in
 development. Leave `EXPO_PUBLIC_TELEMETRY_ENVIRONMENT` blank for this path.
-Never set direct capture credentials in EAS production.
+Do not use production credentials for local tests.
 
 1. For an approved test in the shared project, verify the region and IP
    discard policy with its owners; do not change settings for other products.
@@ -34,8 +34,7 @@ Never set direct capture credentials in EAS production.
    Set `EXPO_PUBLIC_POSTHOG_ENVIRONMENT` to `development`, `preview`, `production`
    or `test` to label the build. Missing or invalid labels become `unknown`.
    This label never enables collection.
-   Clearing the token or region and rebundling disables collection. No release
-   profile enables this by default.
+   Clearing the token or region and rebundling disables collection.
 3. Check Activity while opening the app, starting a walk and creating a quest
    with a test account. Inspect the properties before enabling anything else.
    The automated alternative needs no project and makes no PostHog requests:
@@ -102,7 +101,7 @@ For a new diagnostic, add a fixed operation name in `lib/telemetry.ts`.
 Use `withOperationLog` for actions that reject on failure; otherwise bind
 `currentVisit()` before awaiting and call `log` or `logFailure` at the outcome.
 Neither emits analytics. Existing `reportFailure` calls already log an ERROR
-and capture an exception; don't log the same failure twice.
+and, in synthetic development only, capture an exception; don't log the same failure twice.
 
 ## Boundaries
 

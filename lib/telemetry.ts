@@ -1,12 +1,11 @@
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
-import type { Cause, Operation as RelayOperation, Outcome } from '@/supabase/functions/trot-telemetry/payload';
 
 const product = 'trot_n_spot';
 
 function labels() {
-  const environment = process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT;
+  const environment = build || process.env.EXPO_PUBLIC_POSTHOG_ENVIRONMENT;
   return {
     product,
     platform: Platform.OS,
@@ -16,24 +15,29 @@ function labels() {
 }
 
 const build = process.env.EXPO_PUBLIC_TELEMETRY_ENVIRONMENT;
-export const diagnosticsAvailable = (__DEV__ && build === 'test') ||
-  (!__DEV__ && Platform.OS === 'android' && build === 'production');
+function destination() {
+  const token = process.env.EXPO_PUBLIC_POSTHOG_TOKEN?.trim();
+  const region = process.env.EXPO_PUBLIC_POSTHOG_REGION;
+  if (!token || !/^phc_[A-Za-z0-9_-]+$/.test(token) || (region !== 'us' && region !== 'eu')) return;
+  return { token, region };
+}
 
-type Transport = Pick<typeof import('@/lib/supabase').supabase.functions, 'invoke'>;
-type Sharing = { id: string; controller: AbortController; transport: Transport };
-let visit: { id?: string; lastScreen?: string; sharing?: Sharing } = {};
+export const diagnosticsAvailable = !!destination() && (
+  (__DEV__ && build === 'test') ||
+  (!__DEV__ && Platform.OS === 'android' && build === 'production')
+);
 
-export function shareDiagnostics(transport?: Transport) {
+let visit: { id?: string; lastScreen?: string; sharing?: AbortController } = {};
+
+export function shareDiagnostics(enabled: boolean) {
   resetVisit();
-  if (transport && diagnosticsAvailable) {
-    visit.sharing = { id: randomUUID(), controller: new AbortController(), transport };
-  }
+  if (enabled && diagnosticsAvailable) visit.sharing = new AbortController();
   return !!visit.sharing;
 }
 
 export function resetVisit(reason?: 'session_ended') {
   if (reason === 'session_ended' && !visit.sharing) diagnostic('session', 'ended');
-  visit.sharing?.controller.abort();
+  visit.sharing?.abort();
   visit = {};
 }
 
@@ -65,15 +69,18 @@ export function currentVisit() {
 
 // Only this module constructs properties. Never forward an app object, URL or message.
 async function send(path: '/i/v0/e/' | '/i/v1/logs', payload: (id: string, token: string) => object) {
-  // Direct capture is only for synthetic development tests, never release builds.
-  if (!__DEV__ || build) return;
-  const token = process.env.EXPO_PUBLIC_POSTHOG_TOKEN?.trim();
-  const region = process.env.EXPO_PUBLIC_POSTHOG_REGION;
-  if (!token?.startsWith('phc_') || (region !== 'us' && region !== 'eu')) return;
+  const sharing = visit.sharing?.signal;
+  // Only the synthetic development path may send analytics or run without consent.
+  if ((!__DEV__ || build) && (!sharing || path !== '/i/v1/logs')) return;
+  const target = destination();
+  if (!target) return;
+  const { token, region } = target;
 
   visit.id ??= `${product}:${randomUUID()}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, 5000);
+  sharing?.addEventListener('abort', cancel);
   try {
     await fetch(`https://${region}.i.posthog.com${path}`, {
       method: 'POST',
@@ -82,12 +89,14 @@ async function send(path: '/i/v0/e/' | '/i/v1/logs', payload: (id: string, token
         ...(path === '/i/v1/logs' ? { Authorization: `Bearer ${token}` } : {}),
       },
       credentials: 'omit',
+      redirect: 'error',
       referrerPolicy: 'no-referrer',
       signal: controller.signal,
       body: JSON.stringify(payload(visit.id, token)),
     });
   } finally {
     clearTimeout(timer);
+    sharing?.removeEventListener('abort', cancel);
   }
 }
 
@@ -128,33 +137,20 @@ const severity = {
 
 type LogOutcome = Exclude<keyof typeof severity, 'failed' | 'deferred' | 'synced' | 'ended'>;
 
-async function relay(owner: Sharing, operation: RelayOperation, outcome: Outcome, cause: Cause | undefined, duration_ms: number) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  const timeout = setTimeout(cancel, 8000);
-  owner.controller.signal.addEventListener('abort', cancel);
-  try {
-    await owner.transport.invoke('trot-telemetry', {
-      body: { build, platform: Platform.OS, visit: owner.id, operation, outcome, cause, duration_ms },
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeout);
-    owner.controller.signal.removeEventListener('abort', cancel);
-  }
-}
+const operations = [
+  'load_account', 'load_walk', 'load_quests', 'leave_pack', 'sign_out',
+  'start_walk', 'end_walk', 'create_pack', 'join_pack', 'create_quest',
+  'complete_quest', 'replay_create_quest', 'replay_complete_quest',
+  'sync_reminders', 'render', 'upload_receipt', 'update_quest', 'delete_quest',
+  'load_quest_activity', 'add_comment', 'delete_comment', 'toggle_reaction',
+] as const;
+const allowedOperations = new Set<string>(operations);
+const allowedOutcomes = new Set(['succeeded', 'failed', 'queued', 'synced', 'deferred', 'rejected', 'offline']);
+type Cause = 'network' | 'permission_denied' | 'conflict' | 'missing_reference' | 'unexpected_row_count'
+  | 'TypeError' | 'RangeError' | 'ReferenceError' | 'Error';
 
 function diagnostic(operation: Operation | 'session', outcome: keyof typeof severity, cause?: Cause, startedAt?: number) {
-  if (diagnosticsAvailable) {
-    const owner = visit.sharing;
-    if (!owner || operation === 'session' || operation === 'load_session' ||
-      operation === 'google_redirect' || operation === 'google_browser' || operation === 'google_exchange' ||
-      operation === 'email_sign_in' || operation === 'email_sign_up' ||
-      outcome === 'ended' || outcome === 'empty' || outcome === 'cancelled') return;
-    const elapsed = startedAt === undefined ? 0 : Math.max(0, Date.now() - startedAt);
-    void relay(owner, operation, outcome, cause, elapsed).catch(() => {});
-    return;
-  }
+  if (diagnosticsAvailable && (!allowedOperations.has(operation) || !allowedOutcomes.has(outcome))) return;
   void send('/i/v1/logs', (id) => ({
     resourceLogs: [{
       resource: {
@@ -173,7 +169,7 @@ function diagnostic(operation: Operation | 'session', outcome: keyof typeof seve
           attributes: [
             ...attributes({ ...labels(), operation, outcome, visit_id: id, ...(cause ? { cause } : {}) }),
             ...(startedAt === undefined ? [] : [
-              { key: 'duration_ms', value: { intValue: String(Math.max(0, Date.now() - startedAt)) } },
+              { key: 'duration_ms', value: { intValue: String(Math.min(3600000, Math.max(0, Date.now() - startedAt))) } },
             ]),
           ],
         }],
@@ -213,7 +209,7 @@ export function track(event: ProductEvent, startedAt?: number) {
 type ReplayOperation = 'replay_create_quest' | 'replay_complete_quest';
 type ExceptionOperation = ReplayOperation | 'render' | 'create_quest' | 'complete_quest'
   | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_quests';
-type Operation = RelayOperation | 'load_session'
+type Operation = typeof operations[number] | 'load_session'
   | 'google_redirect' | 'google_browser' | 'google_exchange' | 'email_sign_in' | 'email_sign_up';
 
 // Use only for actions where a resolved promise always means success.
