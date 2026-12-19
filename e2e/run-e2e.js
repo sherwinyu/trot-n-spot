@@ -91,6 +91,14 @@ async function newUserPage(browser, dialogs) {
   return { context, page };
 }
 
+function waitForQuotaDenial(page, operation) {
+  return page.waitForResponse(response => {
+    const request = response.request();
+    return response.status() === 429 && request.url().endsWith('/functions/v1/trot-telemetry') &&
+      request.method() === 'POST' && request.postDataJSON().operation === operation;
+  });
+}
+
 async function signIn(page, email) {
   await page.goto(APP_URL, { timeout: 240000 });
   const emailInput = page.getByPlaceholder('Email');
@@ -265,10 +273,24 @@ async function main() {
 
     console.log('== Sherwin ends the walk');
     await pageA.getByText('Profile').last().click();
-    await pageA.getByText('End Walk').click();
+    await Promise.all([
+      diagnostics && waitForQuotaDenial(pageA, 'end_walk'),
+      pageA.getByText('End Walk').click(),
+    ]);
     await pageA.getByText('Start Walk').waitFor({ timeout: 10000 });
     check('journey ends cleanly', true);
     if (diagnostics) {
+      await pageA.getByText('Manage Packs').click();
+      await pageA.getByPlaceholder(/Oak St Dog Walkers/).fill('Quota test pack');
+      await Promise.all([
+        waitForQuotaDenial(pageA, 'create_pack'),
+        waitForQuotaDenial(pageA, 'load_account'),
+        pageA.getByText('Create Pack', { exact: true }).click(),
+      ]);
+      await pageA.getByText('Quota test pack', { exact: true }).waitFor();
+      check('pack created and account refreshed despite quota rejection', true);
+      await pageA.getByText('Done', { exact: true }).click();
+      await pageA.getByText('Profile').last().click();
       const operations = records.map(r => r.operation);
       check('walk and creation captured', ['start_walk', 'end_walk', 'create_quest'].every(op => operations.includes(op)));
       check('no retry after quota rejection', operations.filter(op => op === 'create_quest').length === 1);
@@ -282,6 +304,9 @@ async function main() {
       await pageA.getByText('End Walk').click();
       await pageA.getByText('Start Walk').waitFor();
       check('no walk records after opting out', records.filter(r => r.operation === 'start_walk').length === 1);
+      await pageA.getByText('Sign Out', { exact: true }).click();
+      await pageA.getByPlaceholder('Email').waitFor();
+      check('sign-out still works after quota rejection', true);
     }
 
     await ctxA.close();

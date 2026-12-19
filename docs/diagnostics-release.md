@@ -29,9 +29,12 @@ Before contacting PostHog, reserve one operation using the authenticated
 caller's JWT. An atomic database check allows **120 operations per account**
 and **3,000 across the app per UTC day**, including failed delivery attempts.
 Changing visit IDs never resets a budget. Each operation sends one log and,
-only if separately enabled, at most one product event. The 31-day ceiling
-is 93,000 logs, not a guarantee of a free bill: verify shared byte headroom
-and Supabase invocation allowances. This limit does not cap inbound traffic.
+only if separately enabled, at most one product event. Over 31 UTC days
+that allows at most 93,000 logs. The longest current fields fit in a 1 KiB
+JSON log body (under 91 MiB total). This is not a billing estimate: verify
+shared byte headroom and Supabase invocation allowances. This limit does
+not cap inbound traffic. Direct RPC calls can spend the caller's allowance
+but cannot generate exports or reserve for any other account.
 
 Only a date, daily account digest or total bucket, and count are stored in
 the private schema. No counter or digest reaches PostHog. At UTC midnight
@@ -80,5 +83,6 @@ local Postgres for quota, permission, expiry and application checks, then
 `deno test supabase/functions/trot-telemetry/relay_test.ts` (no network
 permissions). With the mock Supabase setup in e2e/README.md, run
 `EXPO_PUBLIC_TELEMETRY_ENVIRONMENT=test node e2e/run-e2e.js` for two
-browser visits with intercepted function requests. These checks are not
-proof of production ingestion.
+browser visits with every diagnostic request returning 429. Walk, quest,
+pack and account actions must still work. These checks are not proof of
+production ingestion.
