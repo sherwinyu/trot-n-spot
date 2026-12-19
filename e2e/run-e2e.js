@@ -23,6 +23,8 @@ const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.E2E_SHOTS_DIR || path.join(__dirname, 'screenshots');
 const APP_URL = 'http://127.0.0.1:8081';
 const MOCK_URL = 'http://127.0.0.1:54321';
+const diagnostics = process.env.EXPO_PUBLIC_TELEMETRY_ENVIRONMENT === 'test';
+const records = [];
 const PG = {
   PGHOST: process.env.PGHOST || '127.0.0.1',
   PGPORT: process.env.PGPORT || '54322',
@@ -75,6 +77,12 @@ async function newUserPage(browser, dialogs) {
     viewport: { width: 420, height: 860 },
   });
   const page = await context.newPage();
+  if (diagnostics) {
+    await page.route('**/functions/v1/trot-telemetry', async route => {
+      if (route.request().method() === 'POST') records.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+  }
   page.on('dialog', async (d) => {
     dialogs.push(d.message());
     await d.accept();
@@ -157,6 +165,12 @@ async function main() {
 
     console.log('== Sherwin starts a walk');
     await pageA.getByText('Profile').last().click();
+    if (diagnostics) {
+      const toggle = pageA.getByLabel('Share diagnostics');
+      await toggle.waitFor();
+      check('no collection before opt-in', records.length === 0);
+      await toggle.click();
+    }
     await pageA.getByText('Start Walk').click();
     await pageA.getByText('End Walk').waitFor({ timeout: 10000 });
     check('journey starts, timer visible', true);
@@ -253,6 +267,20 @@ async function main() {
     await pageA.getByText('End Walk').click();
     await pageA.getByText('Start Walk').waitFor({ timeout: 10000 });
     check('journey ends cleanly', true);
+    if (diagnostics) {
+      const operations = records.map(r => r.operation);
+      check('walk and creation captured', ['start_walk', 'end_walk', 'create_quest'].every(op => operations.includes(op)));
+      check('second player did not opt in', !operations.includes('complete_quest'));
+      check('one anonymous visit', new Set(records.map(r => r.visit)).size === 1);
+      check('only diagnostic fields', records.every(r => Object.keys(r).every(k =>
+        ['build', 'platform', 'visit', 'operation', 'outcome', 'duration_ms', 'cause'].includes(k))));
+      await pageA.getByLabel('Share diagnostics').click();
+      await pageA.getByText('Start Walk').click();
+      await pageA.getByText('End Walk').waitFor();
+      await pageA.getByText('End Walk').click();
+      await pageA.getByText('Start Walk').waitFor();
+      check('no walk records after opting out', records.filter(r => r.operation === 'start_walk').length === 1);
+    }
 
     await ctxA.close();
     await ctxB.close();

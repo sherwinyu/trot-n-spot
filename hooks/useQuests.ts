@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { cacheGet, cacheSet } from '@/lib/offline';
 import { partitionQuests, QuestLists, EMPTY_QUEST_LISTS } from '@/lib/questFeed';
 import { Quest, QUEST_COLUMNS_NO_LOCATION } from '@/types/database';
+import { operationLog } from '@/lib/telemetry';
 
 export { QUEST_COLUMNS_NO_LOCATION };
 export type { QuestLists };
@@ -35,6 +36,7 @@ export function useQuests() {
       return;
     }
     setLoading(true);
+    const log = operationLog('load_quests');
 
     try {
       const ids = packIds.split(',');
@@ -54,7 +56,8 @@ export function useQuests() {
       ]);
 
       // Don't clobber cached data with empty lists from a failed request.
-      if (!active.error && !completed.error) {
+      const error = active.error ?? completed.error;
+      if (!error) {
         const next = partitionQuests(
           (active.data as unknown as Quest[]) ?? [],
           (completed.data as unknown as Quest[]) ?? [],
@@ -63,7 +66,9 @@ export function useQuests() {
         setLists(next);
         cacheSet(`quests:${user.id}`, next);
       }
-    } catch {
+      log(error ? 'failed' : 'succeeded', error);
+    } catch (error) {
+      log('failed', error);
       // Offline — keep whatever we have (cache or previous state).
     } finally {
       setLoading(false);

@@ -5,7 +5,7 @@ import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/lib/supabase';
+import { packRpc } from '@/lib/packs';
 import { notify, confirm } from '@/lib/notify';
 import { PackWithMembers } from '@/types/database';
 
@@ -24,7 +24,7 @@ function PackCard({ pack, onChanged }: { pack: PackWithMembers; onChanged: () =>
 
   const handleLeave = () => {
     confirm('Leave Pack', `Leave "${pack.name}"?`, async () => {
-      const { data, error } = await supabase.rpc('leave_pack', { p_pack_id: pack.id });
+      const { data, error } = await packRpc('leave_pack', { p_pack_id: pack.id });
       if (error || data?.error) {
         notify('Error', data?.error ?? error?.message ?? 'Failed to leave pack');
         return;
@@ -74,7 +74,7 @@ export default function PacksScreen() {
     }
     setCreating(true);
     try {
-      const { data, error } = await supabase.rpc('create_pack', { p_name: name.trim() });
+      const { data, error } = await packRpc('create_pack', { p_name: name.trim() });
       if (error) throw error;
       if (data?.error) {
         notify('Error', data.error);
@@ -97,7 +97,7 @@ export default function PacksScreen() {
     }
     setJoining(true);
     try {
-      const { data, error } = await supabase.rpc('join_pack', {
+      const { data, error } = await packRpc('join_pack', {
         p_code: code.trim().toUpperCase(),
       });
       if (error) throw error;
