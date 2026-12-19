@@ -16,6 +16,7 @@ export function shareDiagnostics(transport?: Transport) {
   if (transport && diagnosticsAvailable) {
     visit = { id: randomUUID(), controller: new AbortController(), transport };
   }
+  return !!visit;
 }
 
 function failureCause(error: unknown): Cause {
