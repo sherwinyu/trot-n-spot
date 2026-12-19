@@ -31,6 +31,8 @@ import { COMMENT_MAX_LENGTH } from '@/lib/questActivity';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 
+export { ErrorBoundary } from '@/components/RouteErrorBoundary';
+
 // Keep the feed's last-good copy in step with a creator edit/delete so the
 // home screen doesn't flash stale data before its focus refresh lands.
 async function patchCachedLists(userId: string, patch: (lists: QuestLists) => QuestLists) {

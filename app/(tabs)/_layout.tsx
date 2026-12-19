@@ -4,6 +4,8 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useNotifications } from '@/providers/NotificationProvider';
 
+export { ErrorBoundary } from '@/components/RouteErrorBoundary';
+
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { unreadActivity } = useNotifications();

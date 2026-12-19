@@ -747,4 +747,5 @@ end $$;
 
 reset role;
 \ir photo-comments.sql
+\ir diagnostics-quota.sql
 select 'ALL DB TESTS PASSED' as result;
