@@ -8,7 +8,20 @@ of analytics retention. [Logs](https://posthog.com/docs/logs/pricing) include
 stops at the free limits. For scale, 500 daily visits × 20 events × 30 days = 300,000
 events. No collector to run or second vendor to configure.
 
-## Activation (off by default)
+## Android production (off by default)
+
+Follow the [release and rollback guide](diagnostics-release.md). Only signed-in
+visits that opt in under Profile can emit logs through the authenticated
+Trot relay. No direct PostHog connection, analytics, screen or exception
+events in release builds. Filter Logs by service, product, platform,
+environment and visit ID. Pre-login activity, session termination and work
+started before consent are excluded. The relay does not send app version.
+
+## Synthetic development only (off by default)
+
+The rest of this guide describes direct capture with synthetic data in
+development. Leave `EXPO_PUBLIC_TELEMETRY_ENVIRONMENT` blank for this path.
+Never set direct capture credentials in EAS production.
 
 1. For an approved test in the shared project, verify the region and IP
    discard policy with its owners; do not change settings for other products.

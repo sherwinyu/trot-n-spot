@@ -10,7 +10,7 @@ import { cacheClearAll, cacheGet, cacheSet } from '@/lib/offline';
 import { resetPrefetchMemory } from '@/lib/prefetch';
 import { removePushToken } from '@/lib/notifications';
 import { setWalkReminderAccount } from '@/lib/walkReminders';
-import { currentVisit, resetVisit, track } from '@/lib/telemetry';
+import { currentVisit, resetVisit, shareDiagnostics, track } from '@/lib/telemetry';
 
 type CachedAccount = {
   profile: Profile;
@@ -18,6 +18,8 @@ type CachedAccount = {
 };
 
 type AuthContextType = {
+  sharing: boolean;
+  setSharing: (enabled: boolean) => void;
   user: User | null;
   session: Session | null;
   loading: boolean;
@@ -30,6 +32,8 @@ type AuthContextType = {
 };
 
 const AuthContext = createContext<AuthContextType>({
+  sharing: false,
+  setSharing: () => {},
   user: null,
   session: null,
   loading: true,
@@ -51,12 +55,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // empty initial state — otherwise every launch flashes the screen.
   const [packsReady, setPacksReady] = useState(false);
   const previousUser = useRef<string | undefined>(undefined);
+  const [sharing, setSharingState] = useState(false);
+  const setSharing = useCallback((enabled: boolean) => {
+    if (!user || user.id !== previousUser.current) return;
+    setSharingState(shareDiagnostics(enabled ? supabase.functions : undefined));
+  }, [user]);
 
   // React can batch sign-out and sign-in into one render.
   const publishSession = useCallback((next: Session | null) => {
     const userId = next?.user.id;
     if (previousUser.current !== userId) {
       if (previousUser.current) resetVisit(userId ? undefined : 'session_ended');
+      setSharingState(false);
       previousUser.current = userId;
       if (userId) track('session_ready');
     }
@@ -139,7 +149,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      resetVisit();
+    };
   }, [fetchProfile, publishSession]);
 
   const signIn = useCallback(async () => {
@@ -177,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, fetchProfile]);
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, profile, packs, packsReady, signIn, signOut, refreshProfile }}>
+    <AuthContext.Provider value={{ user, session, loading, profile, packs, packsReady, signIn, signOut, refreshProfile, sharing, setSharing }}>
       {children}
     </AuthContext.Provider>
   );

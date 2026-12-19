@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
+import type { Cause, Operation as RelayOperation, Outcome } from '@/supabase/functions/trot-telemetry/payload';
 
 const product = 'trot_n_spot';
 
@@ -14,10 +15,25 @@ function labels() {
   };
 }
 
-let visit: { id?: string; lastScreen?: string } = {};
+const build = process.env.EXPO_PUBLIC_TELEMETRY_ENVIRONMENT;
+export const diagnosticsAvailable = (__DEV__ && build === 'test') ||
+  (!__DEV__ && Platform.OS === 'android' && build === 'production');
+
+type Transport = Pick<typeof import('@/lib/supabase').supabase.functions, 'invoke'>;
+type Sharing = { id: string; controller: AbortController; transport: Transport };
+let visit: { id?: string; lastScreen?: string; sharing?: Sharing } = {};
+
+export function shareDiagnostics(transport?: Transport) {
+  resetVisit();
+  if (transport && diagnosticsAvailable) {
+    visit.sharing = { id: randomUUID(), controller: new AbortController(), transport };
+  }
+  return !!visit.sharing;
+}
 
 export function resetVisit(reason?: 'session_ended') {
-  if (reason === 'session_ended') diagnostic('session', 'ended');
+  if (reason === 'session_ended' && !visit.sharing) diagnostic('session', 'ended');
+  visit.sharing?.controller.abort();
   visit = {};
 }
 
@@ -49,6 +65,8 @@ export function currentVisit() {
 
 // Only this module constructs properties. Never forward an app object, URL or message.
 async function send(path: '/i/v0/e/' | '/i/v1/logs', payload: (id: string, token: string) => object) {
+  // Direct capture is only for synthetic development tests, never release builds.
+  if (!__DEV__ || build) return;
   const token = process.env.EXPO_PUBLIC_POSTHOG_TOKEN?.trim();
   const region = process.env.EXPO_PUBLIC_POSTHOG_REGION;
   if (!token?.startsWith('phc_') || (region !== 'us' && region !== 'eu')) return;
@@ -110,7 +128,33 @@ const severity = {
 
 type LogOutcome = Exclude<keyof typeof severity, 'failed' | 'deferred' | 'synced' | 'ended'>;
 
-function diagnostic(operation: Operation | 'session', outcome: keyof typeof severity, cause?: string, startedAt?: number) {
+async function relay(owner: Sharing, operation: RelayOperation, outcome: Outcome, cause: Cause | undefined, duration_ms: number) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timeout = setTimeout(cancel, 8000);
+  owner.controller.signal.addEventListener('abort', cancel);
+  try {
+    await owner.transport.invoke('trot-telemetry', {
+      body: { build, platform: Platform.OS, visit: owner.id, operation, outcome, cause, duration_ms },
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+    owner.controller.signal.removeEventListener('abort', cancel);
+  }
+}
+
+function diagnostic(operation: Operation | 'session', outcome: keyof typeof severity, cause?: Cause, startedAt?: number) {
+  if (diagnosticsAvailable) {
+    const owner = visit.sharing;
+    if (!owner || operation === 'session' || operation === 'load_session' ||
+      operation === 'google_redirect' || operation === 'google_browser' || operation === 'google_exchange' ||
+      operation === 'email_sign_in' || operation === 'email_sign_up' ||
+      outcome === 'ended' || outcome === 'empty' || outcome === 'cancelled') return;
+    const elapsed = startedAt === undefined ? 0 : Math.max(0, Date.now() - startedAt);
+    void relay(owner, operation, outcome, cause, elapsed).catch(() => {});
+    return;
+  }
   void send('/i/v1/logs', (id) => ({
     resourceLogs: [{
       resource: {
@@ -169,10 +213,8 @@ export function track(event: ProductEvent, startedAt?: number) {
 type ReplayOperation = 'replay_create_quest' | 'replay_complete_quest';
 type ExceptionOperation = ReplayOperation | 'render' | 'create_quest' | 'complete_quest'
   | 'start_walk' | 'end_walk' | 'create_pack' | 'join_pack' | 'load_quests';
-type Operation = ExceptionOperation | 'load_walk' | 'sync_reminders' | 'leave_pack'
-  | 'load_session' | 'load_account' | 'sign_out' | 'upload_receipt'
-  | 'google_redirect' | 'google_browser' | 'google_exchange' | 'email_sign_in' | 'email_sign_up'
-  | 'update_quest' | 'delete_quest' | 'load_quest_activity' | 'add_comment' | 'delete_comment' | 'toggle_reaction';
+type Operation = RelayOperation | 'load_session'
+  | 'google_redirect' | 'google_browser' | 'google_exchange' | 'email_sign_in' | 'email_sign_up';
 
 // Use only for actions where a resolved promise always means success.
 export async function withOperationLog<T>(
@@ -192,7 +234,7 @@ export async function withOperationLog<T>(
   }
 }
 
-function failureCause(error: unknown) {
+function failureCause(error: unknown): Cause {
   if (error && typeof error === 'object' && 'code' in error) {
     switch (error.code) {
       case '42501': return 'permission_denied';

@@ -13,9 +13,10 @@ import { supabase } from '@/lib/supabase';
 import { useNotifications } from '@/providers/NotificationProvider';
 import { WalkReminderSettings } from '@/components/WalkReminderSettings';
 import { WalkStartOffset } from '@/lib/journeys';
+import { diagnosticsAvailable } from '@/lib/telemetry';
 
 export default function ProfileScreen() {
-  const { profile, packs, signOut, refreshProfile } = useAuth();
+  const { profile, packs, signOut, refreshProfile, sharing, setSharing } = useAuth();
   const { permission, requestPermission, openSystemSettings } = useNotifications();
   const [pushBusy, setPushBusy] = useState(false);
   const pushEnabled = profile?.push_enabled ?? true;
@@ -133,6 +134,20 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </>
           )}
+        </View>
+      )}
+
+      {diagnosticsAvailable && (
+        <View style={[styles.journeySection, { backgroundColor: c.card }]}>
+          <View style={styles.toggleRow}>
+            <Text style={styles.toggleLabel}>Share diagnostics</Text>
+            <Switch accessibilityLabel="Share diagnostics" value={sharing} onValueChange={setSharing} />
+          </View>
+          <Text style={styles.helpText}>
+            Share action names, timings and error categories with PostHog through our server
+            for this visit. No photos, location, account ID or device IP go to PostHog.
+            Turn off anytime.
+          </Text>
         </View>
       )}
 
