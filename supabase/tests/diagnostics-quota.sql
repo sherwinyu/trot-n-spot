@@ -45,6 +45,9 @@ begin
   assert (select count(*) from trot_diagnostics.quota) = 3, 'no row for refused account';
   assert (select used from trot_diagnostics.quota where bucket = '') = 3000;
   update trot_diagnostics.quota set day = day - 1;
+  assert public.reserve_trot_diagnostic();
+  assert (select count(*) from trot_diagnostics.quota) = 2, 'rollover must clean stale rows before cron';
+  update trot_diagnostics.quota set day = day - 1;
   perform trot_diagnostics.expire_quota();
   assert not exists (select from trot_diagnostics.quota);
   assert public.reserve_trot_diagnostic();

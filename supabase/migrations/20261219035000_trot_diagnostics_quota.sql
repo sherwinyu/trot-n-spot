@@ -11,6 +11,13 @@ create table trot_diagnostics.quota (
 alter table trot_diagnostics.quota enable row level security;
 revoke all on trot_diagnostics.quota from public, anon, authenticated;
 
+create function trot_diagnostics.expire_quota()
+returns void language sql set search_path = public as $$
+  delete from trot_diagnostics.quota
+    where day < (statement_timestamp() at time zone 'UTC')::date;
+$$;
+revoke all on function trot_diagnostics.expire_quota() from public, anon, authenticated;
+
 create function public.reserve_trot_diagnostic()
 returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -26,7 +33,7 @@ begin
   insert into trot_diagnostics.quota values (today, '', 0)
     on conflict do nothing;
   if found then
-    delete from trot_diagnostics.quota where day < today;
+    perform trot_diagnostics.expire_quota();
   end if;
   perform 1 from trot_diagnostics.quota
     where day = today and bucket = '' and used < 3000 for update;
@@ -40,13 +47,6 @@ begin
 end $$;
 revoke all on function public.reserve_trot_diagnostic() from public, anon, authenticated;
 grant execute on function public.reserve_trot_diagnostic() to authenticated;
-
-create function trot_diagnostics.expire_quota()
-returns void language sql set search_path = public as $$
-  delete from trot_diagnostics.quota
-    where day < (statement_timestamp() at time zone 'UTC')::date;
-$$;
-revoke all on function trot_diagnostics.expire_quota() from public, anon, authenticated;
 
 -- Plain Postgres test fixtures don't have Supabase Cron. The deployment gate
 -- requires the cleanup job before enabling the relay.
