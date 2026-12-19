@@ -8,6 +8,8 @@ App Bundle from reviewed main, not a preview OTA or the v3 backport.
 - Profile → Share diagnostics starts a random in-memory visit. It defaults off,
   stops on opt-out, account change, sign-out or restart, and cannot capture
   earlier activity. Pre-login failures and successful logout aren't reported.
+  Revocation aborts pending client calls. The relay cancels work if the gateway
+  propagates the disconnect. Already transmitted requests cannot be recalled.
 - Walk, pack, quest, conversation, receipt upload, reminder, render, queue
   replay and account operations send only fixed
   outcomes, cause categories and elapsed time. Delivery is best effort;

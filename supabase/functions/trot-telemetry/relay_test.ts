@@ -38,6 +38,27 @@ async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 
   return { status: response.status, sent };
 }
 
+Deno.test('disconnect during quota reservation prevents both exports', async () => {
+  const controller = new AbortController();
+  const request = new Request(config.url, {
+    method: 'POST', signal: controller.signal, headers: { authorization: 'Bearer test' },
+    body: JSON.stringify({
+      build: 'production', platform: 'android', operation: 'start_walk',
+      outcome: 'succeeded', visit, duration_ms: 10,
+    }),
+  });
+  const calls: string[] = [];
+  const response = await handle(request, { ...config, events: true }, async (url, init) => {
+    calls.push(String(url));
+    if (calls.length === 1) return new Response(null);
+    controller.abort();
+    assert.equal(init?.signal?.aborted, true);
+    return Response.json(true);
+  });
+  assert.equal(response.status, 499);
+  assert.deepEqual(calls, [config.url + '/auth/v1/user', config.url + '/rest/v1/rpc/reserve_trot_diagnostic']);
+});
+
 Deno.test('current app operations export fixed logs only, never pre-login activity', async () => {
   for (const operation of ['upload_receipt', 'add_comment', 'load_quest_activity', 'toggle_reaction', 'sync_reminders']) {
     const { status, sent } = await exercise({ operation, outcome: 'offline', cause: 'network' });

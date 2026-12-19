@@ -30,25 +30,29 @@ export async function handle(request: Request, config: Config, send = fetch) {
   if (!request.body) return reply(400);
   const data = payloads(await readBody(request.body).catch(() => null), environment);
   if (!data) return reply(400);
+  const signal = (ms: number) => AbortSignal.any([request.signal, AbortSignal.timeout(ms)]);
+  if (request.signal.aborted) return reply(499);
 
   const user = await send(`${url}/auth/v1/user`, {
     headers: { Authorization: authorization, apikey: anonKey },
-    redirect: 'error', signal: AbortSignal.timeout(3000),
+    redirect: 'error', signal: signal(3000),
   }).catch(() => null);
   if (!user) return reply(502);
   await user.body?.cancel();
   if (!user.ok) return reply(401);
+  if (request.signal.aborted) return reply(499);
 
   // Reserve once for the entire operation, before either PostHog request.
   // A missing migration, timeout or unexpected response must fail closed.
   const reservation = await send(`${url}/rest/v1/rpc/reserve_trot_diagnostic`, {
     method: 'POST', body: '{}',
     headers: { Authorization: authorization, apikey: anonKey, 'Content-Type': 'application/json' },
-    redirect: 'error', signal: AbortSignal.timeout(2000),
+    redirect: 'error', signal: signal(2000),
   }).catch(() => null);
   if (!reservation?.ok) return reply(503);
   const allowed = await reservation.json().catch(() => null);
   if (allowed !== true) return reply(allowed === false ? 429 : 503);
+  if (request.signal.aborted) return reply(499);
 
   // Terminate client HTTP at the app backend. Start fresh outbound requests,
   // including fresh headers: no client IP, forwarded headers, JWT or cookies.
@@ -56,7 +60,7 @@ export async function handle(request: Request, config: Config, send = fetch) {
     send(`https://us.i.posthog.com${path}`, {
       method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(payload), signal: AbortSignal.timeout(4000),
+      body: JSON.stringify(payload), signal: signal(4000),
     });
   const requests = [post('/i/v1/logs', data.log, { Authorization: `Bearer ${token}` })];
   if (events && data.event) requests.push(post('/i/v0/e/', { ...data.event, api_key: token }, {}));
