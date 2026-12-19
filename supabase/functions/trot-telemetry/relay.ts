@@ -39,6 +39,17 @@ export async function handle(request: Request, config: Config, send = fetch) {
   await user.body?.cancel();
   if (!user.ok) return reply(401);
 
+  // Reserve once for the entire operation, before either PostHog request.
+  // A missing migration, timeout or unexpected response must fail closed.
+  const reservation = await send(`${url}/rest/v1/rpc/reserve_trot_diagnostic`, {
+    method: 'POST', body: '{}',
+    headers: { Authorization: authorization, apikey: anonKey, 'Content-Type': 'application/json' },
+    redirect: 'error', signal: AbortSignal.timeout(2000),
+  }).catch(() => null);
+  if (!reservation?.ok) return reply(503);
+  const allowed = await reservation.json().catch(() => null);
+  if (allowed !== true) return reply(allowed === false ? 429 : 503);
+
   // Terminate client HTTP at the app backend. Start fresh outbound requests,
   // including fresh headers: no client IP, forwarded headers, JWT or cookies.
   const post = (path: string, payload: object, headers: Record<string, string>) =>

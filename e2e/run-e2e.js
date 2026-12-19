@@ -80,7 +80,8 @@ async function newUserPage(browser, dialogs) {
   if (diagnostics) {
     await page.route('**/functions/v1/trot-telemetry', async route => {
       if (route.request().method() === 'POST') records.push(route.request().postDataJSON());
-      await route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
+      // The entire two-user flow must still work if the relay is at its cap.
+      await route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' } });
     });
   }
   page.on('dialog', async (d) => {
@@ -270,6 +271,7 @@ async function main() {
     if (diagnostics) {
       const operations = records.map(r => r.operation);
       check('walk and creation captured', ['start_walk', 'end_walk', 'create_quest'].every(op => operations.includes(op)));
+      check('no retry after quota rejection', operations.filter(op => op === 'create_quest').length === 1);
       check('second player did not opt in', !operations.includes('complete_quest'));
       check('one anonymous visit', new Set(records.map(r => r.visit)).size === 1);
       check('only diagnostic fields', records.every(r => Object.keys(r).every(k =>
