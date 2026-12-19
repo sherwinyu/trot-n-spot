@@ -7,7 +7,7 @@ const config = {
 };
 const visit = 'abcabcab-abca-4000-8000-000000000000';
 
-async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 200) {
+async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 200, quota: unknown = true) {
   const body = JSON.stringify({
     build: 'production', platform: 'android', operation: 'start_walk',
     outcome: 'succeeded', visit, duration_ms: 82, ...fields,
@@ -22,6 +22,12 @@ async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 
   const sent: { url: string; headers: HeadersInit | undefined; body: string }[] = [];
   const response = await handle(request, { ...config, ...options }, async (url, init) => {
     if (url === config.url + '/auth/v1/user') return new Response(null, { status: authStatus });
+    if (url === config.url + '/rest/v1/rpc/reserve_trot_diagnostic') {
+      assert.equal(init?.body, '{}');
+      assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer private');
+      if (quota === 'timeout') throw new Error('timeout');
+      return Response.json(quota);
+    }
     assert.equal(init?.redirect, 'error');
     assert.equal(init.credentials, 'omit');
     assert.equal(init.referrerPolicy, 'no-referrer');
@@ -30,6 +36,13 @@ async function exercise(fields = {}, options = {}, authStatus = 200, upstream = 
   });
   return { status: response.status, sent };
 }
+
+Deno.test('a full or unavailable budget suppresses both logs and optional events', async () => {
+  for (const quota of [false, null, 'true', 'timeout']) {
+    const result = await exercise({}, { events: true }, 200, 200, quota);
+    assert.deepEqual(result, { status: quota === false ? 429 : 503, sent: [] });
+  }
+});
 
 Deno.test('logging only by default, even for a product milestone', async () => {
   const { sent, status } = await exercise();

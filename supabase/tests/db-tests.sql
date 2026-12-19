@@ -421,4 +421,5 @@ end $$;
 delete from app_config where key = 'push_webhook_url';
 
 reset role;
+\ir diagnostics-quota.sql
 select 'ALL DB TESTS PASSED' as result;
