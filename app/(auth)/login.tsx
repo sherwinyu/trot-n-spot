@@ -1,7 +1,8 @@
-import { StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Image } from 'react-native';
+import { StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Image, ScrollView } from 'react-native';
+import { AccountLinks } from '@/components/AccountLinks';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, View } from '@/components/Themed';
+import { Text, View, useThemeColor } from '@/components/Themed';
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithEmail, signUpWithEmail } from '@/lib/auth';
 
@@ -13,6 +14,7 @@ const GOOGLE_LOGIN_ENABLED =
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const backgroundColor = useThemeColor({}, 'background');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -59,7 +61,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={{ backgroundColor }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <View style={styles.logoBadge}>
           <Image
@@ -141,13 +143,14 @@ export default function LoginScreen() {
       )}
 
       {error && <Text style={styles.error}>{error}</Text>}
-    </View>
+      <AccountLinks />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,

@@ -2,6 +2,7 @@ import { StyleSheet, TouchableOpacity, TextInput, Share, ActivityIndicator, Scro
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Text, View } from '@/components/Themed';
+import { AccountLinks } from '@/components/AccountLinks';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
@@ -182,6 +183,7 @@ export default function PacksScreen() {
         </TouchableOpacity>
       </View>
 
+      {!hasPacks && <AccountLinks />}
       {hasPacks && (
         <TouchableOpacity style={styles.doneButton} onPress={() => router.replace('/(tabs)')}>
           <Text style={styles.doneButtonText}>Done</Text>

@@ -3,6 +3,7 @@ import { WalkDudley } from '@/components/dudley/WalkDudley';
 import { StyleSheet, TouchableOpacity, Image, ScrollView, Switch, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Text, View } from '@/components/Themed';
+import { AccountLinks } from '@/components/AccountLinks';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
@@ -151,6 +152,7 @@ export default function ProfileScreen() {
         </View>
       )}
 
+      <AccountLinks />
       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
         <Text style={styles.signOutText}>Sign Out</Text>
       </TouchableOpacity>
