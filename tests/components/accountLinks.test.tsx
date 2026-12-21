@@ -9,6 +9,7 @@ jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ packs: [] }) }));
 jest.mock('@/hooks/useJourney', () => ({ useJourney: () => ({}) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({}) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/components/dudley/WalkDudley', () => ({ WalkDudley: () => null }));
 jest.mock('@/components/WalkReminderSettings', () => ({ WalkReminderSettings: () => null }));
 jest.mock('@/providers/NotificationProvider', () => ({ useNotifications: () => ({}) }));
 jest.mock('@/lib/auth', () => ({}));
